@@ -834,16 +834,20 @@ const MenuManager = {
             DOMCache.get("edit_icon_btn").innerText="自定义图标"
         }
         // 在普通文件右键菜单中显示"添加到组"，隐藏"从组中移除"
+        const addToGroupItem = DOMCache.get('menuAddToGroup');
+        const removeItem = document.getElementById('menuGroupRemoveItem');
         if(config["df_dir"]==AppState.currentPath){
-            const addToGroupItem = DOMCache.get('menuAddToGroup');
             if (addToGroupItem) addToGroupItem.style.display = 'flex';
-            const removeItem = document.getElementById('menuGroupRemoveItem');
-            if (removeItem) removeItem.style.display = 'none';
+            // const addToGroupItem = DOMCache.get('menuAddToGroup');
+            // if (addToGroupItem) addToGroupItem.style.display = 'flex';
+            // const removeItem = document.getElementById('menuGroupRemoveItem');
+            // if (removeItem) removeItem.style.display = 'none';
         }else{
-            addToGroupItem.style.display = 'none'
-            removeItem.style.display = 'none'
+            // addToGroupItem.style.display = 'none'
+            // removeItem.style.display = 'none'
+             if (addToGroupItem) addToGroupItem.style.display = 'none';
         }
-        
+        if (removeItem) removeItem.style.display = 'none';
         disableScroll();
     },
 
