@@ -759,6 +759,8 @@ class windowMgr_main():
     def load_blur_effect(self,b_type='Acrylic'):
         self.update_hwnd()
         if ucfg.data['blur_bg']==False:
+            # 同上：关闭状态下切换主题也要清掉 accent，避免残留着色
+            WindowEffect.resetEffect(self.hwnd)
             return
         WindowEffect.resetEffect(self.hwnd)
         print("from lbe")
@@ -770,6 +772,9 @@ class windowMgr_main():
         # global hwnd,ucfg.data
         hwnd = windowMgr.hwnd
         if ucfg.data["blur_bg"]==False:
+            # 关闭毛玻璃时必须撤销窗口上的 accent，否则上一帧的模糊/着色会残留，
+            # 表现为开关已经关掉、背景却依旧发黑。
+            WindowEffect.resetEffect(hwnd)
             return
         if real_theme == None:
             real_theme = ucfg.data["theme"]

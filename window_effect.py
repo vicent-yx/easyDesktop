@@ -3,6 +3,7 @@ from ctypes.wintypes import DWORD, ULONG
 from ctypes import POINTER, Structure
 from enum import Enum
 import json
+import sys
 import config as cfg
 def get_config():
     with open(cfg.CONFIG_FILE, "r", encoding="utf-8") as f:
@@ -43,6 +44,27 @@ class ACCENT_STATE(Enum):
     ACCENT_ENABLE_BLURBEHIND = 3,          # Aero效果
     ACCENT_ENABLE_ACRYLICBLURBEHIND = 4,   # 亚克力效果
     ACCENT_INVALID_STATE = 5
+
+
+def _windows_build():
+    """当前 Windows 内部版本号，取不到时返回 0。"""
+    try:
+        return sys.getwindowsversion().build
+    except Exception:
+        return 0
+
+
+def _blur_accent_state():
+    """按系统版本选择 accent 状态。
+
+    Windows 11 上 ACCENT_ENABLE_BLURBEHIND（Aero）会忽略 GradientColor：
+    浅色/深色主题的着色和 blur_effect（毛玻璃强度）全部失效，只剩下固定的
+    深色模糊，深色主题叠加“半透明增强”后接近纯黑。
+    ACRYLICBLURBEHIND（Acrylic）才会按 GradientColor 着色。
+    """
+    if _windows_build() >= 22000:
+        return ACCENT_STATE.ACCENT_ENABLE_ACRYLICBLURBEHIND.value[0]
+    return ACCENT_STATE.ACCENT_ENABLE_BLURBEHIND.value[0]
 
 
 class ACCENT_POLICY(Structure):
@@ -101,10 +123,10 @@ class WindowEffect_main():
         animationId = DWORD(animationId)
         
         # 配置毛玻璃效果
-        self.accentPolicy.AccentState = ACCENT_STATE.ACCENT_ENABLE_BLURBEHIND.value[0]
+        self.accentPolicy.AccentState = _blur_accent_state()
         self.accentPolicy.GradientColor = gradientColor
-        # self.accentPolicy.AccentFlags = accentFlags
         self.accentPolicy.AnimationId = animationId
+        # 浅色路径原本就不使用 AccentFlags，这里保持为 0（Acrylic 也不接受该位掩码）
         self.accentPolicy.AccentFlags = DWORD(0)
         
         # 开启效果
@@ -135,9 +157,13 @@ class WindowEffect_main():
         animationId = DWORD(animationId)
         
         # 配置毛玻璃效果
-        self.accentPolicy.AccentState = ACCENT_STATE.ACCENT_ENABLE_BLURBEHIND.value[0]
+        self.accentPolicy.AccentState = _blur_accent_state()
         self.accentPolicy.GradientColor = gradientColor
-        self.accentPolicy.AccentFlags = accentFlags
+        # Acrylic 不接受 Aero 的 AccentFlags 位掩码，置 0 避免边框异常
+        if self.accentPolicy.AccentState == ACCENT_STATE.ACCENT_ENABLE_ACRYLICBLURBEHIND.value[0]:
+            self.accentPolicy.AccentFlags = DWORD(0)
+        else:
+            self.accentPolicy.AccentFlags = accentFlags
         self.accentPolicy.AnimationId = animationId
         
         # 开启效果
@@ -145,6 +171,22 @@ class WindowEffect_main():
         set_window_rounded_corners(hWnd)
         print(f"setDarkBlurEffect success (effect={effect})")
     
+    def invalidate(self, hWnd: int):
+        """ 强制窗口重绘一次，促使 DWM 丢弃已合成的模糊/着色层 """
+        RDW_INVALIDATE = 0x0001
+        RDW_ALLCHILDREN = 0x0080
+        RDW_UPDATENOW = 0x0100
+        SWP_NOSIZE = 0x0001
+        SWP_NOMOVE = 0x0002
+        SWP_NOZORDER = 0x0004
+        SWP_NOACTIVATE = 0x0010
+        SWP_FRAMECHANGED = 0x0020
+        windll.user32.RedrawWindow(hWnd, None, None,
+                                   RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW)
+        windll.user32.SetWindowPos(hWnd, None, 0, 0, 0, 0,
+                                   SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER
+                                   | SWP_NOACTIVATE | SWP_FRAMECHANGED)
+
     def resetEffect(self, hWnd: int,corners_only=False):
         """ 恢复窗口默认效果
         
@@ -164,6 +206,13 @@ class WindowEffect_main():
         self.accentPolicy.AnimationId = DWORD(0)
         # 应用默认效果
         self.SetWindowCompositionAttribute(hWnd, pointer(self.winCompAttrData))
+        # 仅把 AccentState 置为 ACCENT_DISABLED 并不会让 DWM 立即丢弃已经合成的模糊层，
+        # 关闭毛玻璃后窗口会残留一层压暗的画面（表现为"关了还是黑的"）。
+        # 这里强制重绘 + 通知边框变更，促使 DWM 重新合成一次。
+        try:
+            self.invalidate(hWnd)
+        except Exception as e:
+            print(f"invalidate after resetEffect failed: {e}")
         print("resetEffect success")
     
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
