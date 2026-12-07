@@ -240,10 +240,11 @@ class AppAPI:
                 os.remove(file_path)
             elif os.path.isdir(file_path):
                 shutil.rmtree(file_path)
-        except:
+            else:
+                return {"success": False, "message": "目标不存在或已被删除"}
+        except Exception:
             return {"success": False, "message": "拒绝访问（无权限）"}
-        finally:
-            return {"success": True}
+        return {"success": True}
 
     def new_file(self, suffix, current_path):
         if current_path == "desktop" or current_path == "" or current_path == "\\":
