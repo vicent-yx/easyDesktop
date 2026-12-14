@@ -2069,6 +2069,10 @@ const EventManager = {
             ApiHelper.updateConfig('themeChangeType', this.value);
             // EventManager.updateThemeCardInteraction();
         });
+        DOMCache.get("blurType_toggle").addEventListener('change', function () {
+            ApiHelper.updateConfig('blurType', this.value);
+            // EventManager.updateThemeCardInteraction();
+        });
     },
 
     initThemeSettings() {
@@ -3005,6 +3009,7 @@ window.addEventListener('pywebviewready', async function () {
             DOMCache.get('dbc_action_toggle').value = config.dbc_action;
             DOMCache.get("bgType_toggle").value = config.bgType;
             DOMCache.get("themeChangeType_toggle").value = config.themeChangeType;
+            DOMCache.get('blurType_toggle').value = config.blurType;
             // EventManager.updateThemeCardInteraction();
 
 

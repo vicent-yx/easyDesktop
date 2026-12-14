@@ -865,6 +865,13 @@ class windowMgr_main():
         if part == "blur_bg":
             if ucfg.data['blur_bg']==False:
                 WindowEffect.resetEffect(hwnd)
+        if part == 'blurType':
+            if ucfg.data['blur_bg']:
+                now_t = self.window.evaluate_js("ThemeManager.now_theme")
+                if now_t=="light":
+                    WindowEffect.setLightBlurEffect(hwnd,effect=ucfg.data['blur_effect'])
+                else:
+                    WindowEffect.setDarkBlurEffect(hwnd,effect=ucfg.data['blur_effect'])
         if part == "bgType":
             if data!='1':
                 if ucfg.data['blur_bg']==False:

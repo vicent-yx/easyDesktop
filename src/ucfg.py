@@ -3,7 +3,7 @@ from config import app_config as cfg
 import os
 from . import screen
 import sys
-from .appAction.report import bugs_report
+from .callAppAction import bugs_report
 import traceback
 # 打包后纠正工作目录
 if getattr(sys, 'frozen', False):

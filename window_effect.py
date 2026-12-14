@@ -5,6 +5,7 @@ from enum import Enum
 import json
 import sys
 import config as cfg
+from src.ucfg import ucfg
 def get_config():
     with open(cfg.CONFIG_FILE, "r", encoding="utf-8") as f:
         return json.load(f)
@@ -55,14 +56,14 @@ def _windows_build():
 
 
 def _blur_accent_state():
-    """按系统版本选择 accent 状态。
-
+    """
     Windows 11 上 ACCENT_ENABLE_BLURBEHIND（Aero）会忽略 GradientColor：
     浅色/深色主题的着色和 blur_effect（毛玻璃强度）全部失效，只剩下固定的
     深色模糊，深色主题叠加“半透明增强”后接近纯黑。
     ACRYLICBLURBEHIND（Acrylic）才会按 GradientColor 着色。
     """
-    if _windows_build() >= 22000:
+    # if _windows_build() >= 22000:
+    if ucfg.data['blurType'] == "1":
         return ACCENT_STATE.ACCENT_ENABLE_ACRYLICBLURBEHIND.value[0]
     return ACCENT_STATE.ACCENT_ENABLE_BLURBEHIND.value[0]
 

@@ -20,7 +20,7 @@ from src.windowMgr import windowMgr
 from src import tool
 from src.ucfg import ucfg
 import time
-from .appAction.report import bugs_report
+from .callAppAction import bugs_report
 
 TEMP_FILE="itemsTemp.json"
 desktop_path = tool.get_desktop_path()

@@ -4,7 +4,7 @@ import config as cfg
 import subprocess
 from src.ucfg import ucfg
 import json
-from .appAction.report import bugs_report
+from .callAppAction import bugs_report
 import traceback
 class icon_mgr():
     def __init__(self):

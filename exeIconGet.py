@@ -1,6 +1,6 @@
 from src import getIcon
 import json
-from src.appAction.report import bugs_report
+from src.callAppAction import bugs_report
 import os
 import sys
 

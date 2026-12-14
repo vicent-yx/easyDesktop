@@ -2,7 +2,8 @@ from .app_config import *
 
 __all__=[
     # 应用程序基本信息
-    APP_VERSION_CODE, APP_VERSION,
+    # APP_VERSION_CODE, 
+    APP_VERSION,
     APP_NAME, 
     DEFAULT_WINDOW_TITLE,
 

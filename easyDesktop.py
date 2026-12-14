@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+import sys
 import os
+import time
+from src.bootstrap import setup as _setup_runtime
+
+_setup_runtime()
+
 import win32gui
 import win32api
-import time
 import webview
-import sys
 from easygui import msgbox
 from ctypes import windll,WinDLL,wintypes
 from threading import Thread
@@ -21,10 +25,9 @@ from src import tool
 from src.ucfg import ucfg
 from src import screen
 from src import api
-from src.appAction import report
+from src.callAppAction import report
 from src.shutdown import ShutdownHandler, set_shutdown_registry
 from src.nonblocking import nonblocking
-sys.stdout.reconfigure(encoding='utf-8')
 
 
 print(f"Starting {cfg.APP_NAME}...")
@@ -172,7 +175,7 @@ def on_loaded():
         window.resize(screen_width, screen_height)
     hotkeyReg.hotkey_init()
     def _run_app_action():
-        from src.appAction import app_action  # 惰性：更新检查不挡冷启动
+        from src.callAppAction import app_action  # 惰性：更新检查不挡冷启动
         app_action.main()
     Thread(target=_run_app_action, daemon=True).start()
     Thread(target=stray, daemon=True).start()

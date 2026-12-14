@@ -4,7 +4,7 @@ import config as cfg
 import subprocess
 import json
 import traceback
-from .appAction.report import bugs_report
+from .callAppAction import bugs_report
 from src import screenInfo
 
 class ScreenInf:

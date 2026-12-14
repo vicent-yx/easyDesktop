@@ -35,7 +35,7 @@ def _public_desktop():
 
 
 def _bugs_report(*args, **kwargs):
-    from .appAction.report import bugs_report
+    from .callAppAction import bugs_report
     return bugs_report(*args, **kwargs)
 
 
@@ -87,6 +87,19 @@ def open_sysApp_action(component_name):
         print(f"打开 {component_name} 时出错: {str(e)}")
         return False
 
+def start_exe(file_path):
+    subprocess.Popen(
+        [file_path],
+        # 核心：脱离父进程的控制台关联 + 创建独立进程组
+        creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
+        # 关键：重定向所有标准IO，避免继承父进程的句柄
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        # 关闭所有父进程继承的文件句柄
+        close_fds=True
+    )
+
 class AppAPI:
     file_info_temp = [],
     def bug_report(self, part, data,note=False,with_data=None):
@@ -99,9 +112,9 @@ class AppAPI:
     def is_path_abs(self,path):
         return os.path.isabs(path)
     def change_cl_state(self,filePath, state):
-        cl_data = json.load(open(cfg.CL_DATA_FILE,"r"))
+        cl_data = json.load(open(cfg.CL_DATA_FILE, "r", encoding="utf-8"))
         cl_data[filePath] = not state
-        json.dump(cl_data,open(cfg.CL_DATA_FILE,"w"))
+        json.dump(cl_data, open(cfg.CL_DATA_FILE, "w", encoding="utf-8"))
     def set_background(self):
         # global ignore_action
         file_types = ("Image Files (*.bmp;*.jpg;*.gif;*.png;*.jpeg)", "All files (*.*)")
@@ -200,7 +213,10 @@ class AppAPI:
 
     def open_file(self, file_path):
         # global fullscreen_close, ucfg.data
-        os.startfile(file_path)
+        if os.path.splitext(file_path)[-1] == ".exe":
+            start_exe(file_path)
+        else:
+            os.startfile(file_path)
         if ucfg.data["of_s"] == True:
             windowMgr.fullscreen_close = True
         return {"success": True}
@@ -262,7 +278,7 @@ class AppAPI:
                     print("创建表格：", file_path)
                     shutil.copy(cfg.EMPTY_XLSX_TEMPLATE, file_path)
                 else:
-                    with open(file_path, "w") as f:
+                    with open(file_path, "w", encoding="utf-8") as f:
                         f.write("")
                 print(f"已创建: {file_path}")
                 return {"success": True, "file": file_path}
@@ -280,7 +296,7 @@ class AppAPI:
                         print("创建表格：", new_path)
                         shutil.copy(cfg.EMPTY_XLSX_TEMPLATE, new_path)
                     else:
-                        with open(new_path, "w") as f:
+                        with open(new_path, "w", encoding="utf-8") as f:
                             f.write("")
                     print(f"已创建: {new_path}")
                     return {"success": True, "file": new_path}
@@ -565,7 +581,7 @@ class AppAPI:
                     os.remove(ucfg.data["ico"][file_path])
             # 保存新图标
             ucfg.data["ico"][file_path] = os.path.join("icon_set",os.path.basename(icon_path))
-            json.dump(ucfg.data,open("ucfg.data.json","w"))
+            json.dump(ucfg.data, open("ucfg.data.json", "w", encoding="utf-8"))
             return {"success":True}
         
     def clean_temp(self):
