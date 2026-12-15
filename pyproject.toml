@@ -1,0 +1,20 @@
+[project]
+name = "easydesktop"
+version = "0.1.0"
+description = "easyDesktop project dependencies"
+requires-python = ">=3.10"
+dependencies = [
+    "darkdetect==0.8.0",
+    "easygui==0.98.3",
+    "icoextract==0.2.0",
+    "keyboard==0.13.5",
+    "pillow==12.2.0",
+    "pynput==1.8.1",
+    "pypinyin==0.55.0",
+    "pystray==0.19.5",
+    "pywebview==6.2.1",
+    "pywin32==311",
+    "requests==2.32.4",
+    "send2trash==1.8.3",
+    "psutil==7.0.0",
+]
