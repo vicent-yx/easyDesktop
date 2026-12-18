@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""启动期初始化：标准流 UTF-8 与打包后日志重定向（含 10MB 轮转）。
+"""启动期初始化：标准流 UTF-8、打包后日志重定向（含 10MB 轮转）或静默丢弃。
 
-直接运行源码时只修正标准流编码，不产生日志文件；
-仅在 PyInstaller 打包后（sys.frozen）才把 print 与未捕获异常写入日志。
+- setup()：主程序用，打包后把 print 与未捕获异常写入日志。
+- setup_quiet()：安装器等无需日志的程序用，打包后把 print/stderr 丢弃到 devnull。
+直接运行源码时两者都只修正标准流编码，不重定向输出。
 """
 
 import os
@@ -85,9 +86,22 @@ def _setup_frozen_logging():
     sys.excepthook = _hook
 
 
-def setup():
-    """在所有业务代码之前调用：修正标准流编码，并在打包环境下接入日志。"""
+def _reconfigure_streams():
     for stream in (sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def setup():
+    """在所有业务代码之前调用：修正标准流编码，并在打包环境下接入日志。"""
+    _reconfigure_streams()
     _setup_frozen_logging()
+
+
+def setup_quiet():
+    """修正标准流编码；打包后把 print/stderr 丢弃到 devnull，不写日志。"""
+    _reconfigure_streams()
+    if getattr(sys, "frozen", False):
+        devnull = open(os.devnull, "w", encoding="utf-8")
+        sys.stdout = devnull
+        sys.stderr = devnull

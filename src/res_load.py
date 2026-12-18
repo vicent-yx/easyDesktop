@@ -237,7 +237,7 @@ class resource_load:
                         ext = "dir"
                     if ext == ".lnk":
                         real_file = getIcon.get_shortcut_target(full_path)
-                        if os.path.exists(real_file):
+                        if real_file and os.path.exists(real_file):
                             if os.path.isfile(real_file):
                                 ext = os.path.splitext(real_file)[1]
                             else:

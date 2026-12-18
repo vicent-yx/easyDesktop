@@ -1,3 +1,6 @@
+from src.bootstrap import setup_quiet as _setup_runtime
+_setup_runtime()
+
 from win32com.client import Dispatch
 import pythoncom
 import zipfile
@@ -17,6 +20,7 @@ import win32com
 import subprocess
 from src.callAppAction import report
 import traceback
+from src.screen import get_screen_size
 progressbar=""
 
 # 数据结构升级
@@ -115,6 +119,8 @@ def is_wpp_dir(check_path):
 def select_dir():
     global install_path,path_v
     install_path_input = filedialog.askdirectory()
+    if install_path_input=="":
+        return
     if os.path.exists(install_path_input):
         if os.listdir(install_path_input)==[] or is_wpp_dir(install_path_input)==True:
             install_path = install_path_input
@@ -481,9 +487,15 @@ install_path = os.path.join(os.environ.get('APPDATA'),"EasyDesktop")
 install_started = False
 install_type = "install"  # 默认操作类型
 
+check_reg=check_registry_key()
+
 window = tkinter.Tk()
 window.title("EasyDesktop - 安装")
-window.geometry("600x400")
+sw,sh = get_screen_size()
+ww = sw*0.3
+wh = int((ww/6)*4)
+window.geometry(f"{str(int(ww))}x{str(wh)}")
+# window.geometry("600x400")
 window.resizable(False,False)
 
 # 设置样式
@@ -503,28 +515,37 @@ background_label.place(x=0, y=0, relwidth=1, relheight=1)
 
 # 创建主容器框架
 main_frame = tkinter.Frame(window, bg="white", relief="flat", bd=1)
-main_frame.place(relx=0.5, rely=0.5, anchor="center", width=550, height=350)
+main_frame.place(relx=0.5, rely=0.5, anchor="center", relwidth=0.92, relheight=0.88)
 
 tkinter.Label(main_frame, image=logo_img, bg="white").pack(anchor="center", pady=20)
 
 path_input_frame = tkinter.Frame(main_frame, bg="white")
 path_v = tkinter.StringVar()
 path_v.set(install_path)
+
+if check_reg == None:
+    tkinter.Button(path_input_frame, text="浏览", width=8, height=1, 
+                command=select_dir, bg="#0078D7", fg="white", 
+                font=("微软雅黑", 9, "bold"), relief="flat",
+                activebackground="#106EBE").pack(side="right", padx=(10, 0))
+else:
+    fd_btn = tkinter.Button(path_input_frame, text="浏览", width=8, height=1, 
+               command=select_dir, bg="#C0C0C0", fg="white", 
+               font=("微软雅黑", 9, "bold"), relief="flat",
+               activebackground="#106EBE")
+    fd_btn.pack(side="right", padx=(10, 0))
+    fd_btn["state"] = "disabled"
 tkinter.Label(path_input_frame, textvariable=path_v, width=40, height=1, 
               bg="#f8f9fa", fg="#333333", font=("微软雅黑", 10),
               relief="solid", bd=1, anchor="w", padx=10).pack(side="left", fill="both", expand=True)
-tkinter.Button(path_input_frame, text="浏览", width=8, height=1, 
-               command=select_dir, bg="#0078D7", fg="white", 
-               font=("微软雅黑", 9, "bold"), relief="flat",
-               activebackground="#106EBE").pack(side="right", padx=(10, 0))
 path_input_frame.pack(pady=15, fill="x", padx=50)
 
 start_btn=tkinter.Button(main_frame, text="开始安装", width=20, height=1, 
                         font=("微软雅黑", 12, "bold"), command=go_install,
                         bg="#0078D7", fg="white", relief="flat",
                         activebackground="#106EBE")
-if check_registry_key()!=None:
-    install_path=check_registry_key()
+if check_reg!=None:
+    install_path=check_reg
     path_v.set(install_path)
     start_btn=tkinter.Button(main_frame, text="更新程序", width=20, height=1,
                             font=("微软雅黑", 12, "bold"), command=go_install,
@@ -535,7 +556,7 @@ if check_registry_key()!=None:
                                 bg="#D83B01", fg="white", relief="flat",
                                 activebackground="#C13501")
 start_btn.pack(pady=5)
-if check_registry_key()!=None:
+if check_reg!=None:
     uninstall_btn.pack(pady=5)
 
 

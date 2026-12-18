@@ -4,6 +4,8 @@ import re
 import shutil
 import tempfile
 import ctypes
+import uuid
+import threading
 from ctypes import wintypes
 
 import config as cfg
@@ -16,20 +18,36 @@ from PIL import Image
 # 【启动优化 P2｜风险:低】icoextract(含 pefile) 仅 exe 图标 Win32 提取失败的 fallback 才用，
 # 已改为函数内惰性导入，移出冷启动 import 链。
 
-_temp_cleaned = False
-def _clean_temp_once():
-    # 原在 import 顶层 rmtree('./temp')（把磁盘副作用放在 import 期的反模式）。
-    # 改为首次实际使用 ./temp 时再清理一次，移出冷启动 import 链。
-    global _temp_cleaned
-    if _temp_cleaned:
+_temp_cleanup_done = False
+
+def _make_temp_lnk_path():
+    """为每次快捷方式解析生成全局唯一的临时 .lnk 路径。
+
+    原实现用秒级时间戳做文件名，同一秒内的多个 .lnk 会重名；主进程、
+    后台线程与图标提取子进程并发处理桌面项时互相覆盖/删除同一个文件，
+    导致 WinError 2 / WinError 6 / PermissionError。
+    """
+    global _temp_cleanup_done
+    base = os.path.join(tempfile.gettempdir(), f"easyDesktop_icon_{os.getpid()}")
+    if not _temp_cleanup_done:
+        _temp_cleanup_done = True
+        _cleanup_stale_temp_lnk(base)
+    os.makedirs(base, exist_ok=True)
+    name = f"{threading.get_ident()}_{uuid.uuid4().hex}.lnk"
+    return os.path.join(base, name)
+
+def _cleanup_stale_temp_lnk(base, max_age_sec=3600):
+    """只清理本进程自己目录里的过期文件，绝不 rmtree 共享目录。"""
+    if not os.path.isdir(base):
         return
-    _temp_cleaned = True
-    try:
-        if os.path.exists("./temp"):
-            shutil.rmtree("./temp")
-            os.makedirs("./temp")
-    except Exception:
-        pass
+    now = time.time()
+    for name in os.listdir(base):
+        p = os.path.join(base, name)
+        try:
+            if now - os.path.getmtime(p) > max_age_sec:
+                os.remove(p)
+        except OSError:
+            pass
 
 def _ensure_dir(path: str):
     if not os.path.exists(path):
@@ -344,25 +362,32 @@ def get_url_icon(url_path):
         print(f"提取图标失败: {e}")
         return None
 
-def get_shortcut_target(shortcut_path,sec=False):
-    if not os.path.exists(shortcut_path):
-        raise FileNotFoundError(f"快捷方式文件 {shortcut_path} 不存在")
+def get_shortcut_target(shortcut_path, sec=False):
+    if not shortcut_path or not os.path.exists(shortcut_path):
+        return ""
 
-    shell = win32com.client.Dispatch("WScript.Shell")
-    shortcut = shell.CreateShortcut(shortcut_path)
-    target = shortcut.TargetPath
-    if target == "" and sec==False:
-        _clean_temp_once()
-        if not os.path.exists("./temp"):
-            os.makedirs("./temp")
-        temp_name = str(int(time.time())) + ".lnk"
-        shutil.copy(shortcut_path, "./temp/" + temp_name)
-        target = get_shortcut_target(f"./temp/{temp_name}",True)
-        try:
-            os.remove(f"./temp/{temp_name}")
-        except Exception:
-            pass
-    return target
+    try:
+        shell = win32com.client.Dispatch("WScript.Shell")
+        shortcut = shell.CreateShortcut(shortcut_path)
+        target = shortcut.TargetPath
+
+        if target == "" and not sec:
+            tmp = _make_temp_lnk_path()
+            try:
+                # 用 copyfile 而非 copy：shutil.copy = copyfile + copymode，
+                # copymode 在目标被并发删除/占用时会抛 WinError 2 / PermissionError。
+                shutil.copyfile(shortcut_path, tmp)
+                target = get_shortcut_target(tmp, True)
+            finally:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+        return target
+    except Exception as e:
+        # 单个快捷方式解析失败不应中断整页渲染，也不要刷错误上报。
+        print(f"解析快捷方式失败 {shortcut_path}: {e}")
+        return ""
 
 def match_ico(file_name):
     print("match_ico " + file_name)

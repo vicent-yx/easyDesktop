@@ -46,7 +46,7 @@ class icon_mgr():
                     break
                 if item.endswith(".lnk"):
                     full_path = getIcon.get_shortcut_target(full_path)
-                    if full_path!=None and os.path.exists(full_path):
+                    if full_path and os.path.exists(full_path):
                         if os.path.isfile(full_path) and (full_path.endswith(".exe") or full_path.endswith(".EXE")):
                             r=True
                             break
@@ -120,7 +120,7 @@ class icon_mgr():
             else:
                 # 从快捷方式指向的文件获取
                 target_path = getIcon.get_shortcut_target(file_path)
-                if not os.path.exists(target_path):
+                if not target_path or not os.path.exists(target_path):
                     return self.icon_file(file_path)
                 ltExt = os.path.splitext(target_path)[1]
                 if os.path.isfile(target_path):

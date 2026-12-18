@@ -29,7 +29,7 @@ def main(data):
                             exes.append(full_path)
                         if item.endswith(".lnk"):
                             full_path = getIcon.get_shortcut_target(full_path)
-                            if full_path!=None and os.path.exists(full_path):
+                            if full_path and os.path.exists(full_path):
                                 if os.path.isfile(full_path) and (full_path.endswith(".exe") or full_path.endswith(".EXE")):
                                     exes.append(full_path)
 
