@@ -14,7 +14,7 @@ from .ucfg import ucfg
 from .ucfg import get_windowSize,update_windowSize
 from . import screen
 import webview
-from threading import Thread, Event
+from threading import Thread, Event, Lock
 
 # DPI 感知由入口 easyDesktop.py 统一在导入 GUI 模块前初始化
 
@@ -479,6 +479,7 @@ class windowMgr_main():
         self.moving = False
         self.start_action = False
         self.hwnd = None
+        self._state_lock = Lock()
         
     def set_window(self, window):
         self.window = window
@@ -526,22 +527,22 @@ class windowMgr_main():
         except Exception as e:
             print(f"动画执行异常: {e}")
     def out_window(self):
-        if self.moving:
-            return False
-        
-        self.moving = True
+        with self._state_lock:
+            if self.moving:
+                return False
+            self.moving = True
         try:
             screen.active_screen.markActive()
             self.window.evaluate_js("document.getElementById('screen_infShow').innerText='当前屏幕："+screen.get_info_str()+"';")
             ww,hh = get_windowSize()
             screen_width,screen_height,ox,oy = screen.get_active_screen_size(True)
             self.key_quick_start = False
-            self.window_state = True
             self.window.evaluate_js("document.getElementById('themeSettingsPanel').style.display='none';enableScroll();")
             hwnd = win32gui.FindWindow(None, cfg.DEFAULT_WINDOW_TITLE)
             if not hwnd:
                 print(f"未找到名为 '{cfg.DEFAULT_WINDOW_TITLE}' 的窗口")
                 return False
+            self.window_state = True
             
             if ucfg.data["full_screen"] == True:
                 w,h = screen.get_screen_size()
@@ -645,10 +646,10 @@ class windowMgr_main():
 
 
     def moveIn_window(self,animate=True):
-        if self.moving:
-            return
-        
-        self.moving = True
+        with self._state_lock:
+            if self.moving:
+                return
+            self.moving = True
         try:
             self.window_state = False
             hwnd = win32gui.FindWindow(None, cfg.DEFAULT_WINDOW_TITLE)
