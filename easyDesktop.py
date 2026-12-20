@@ -205,7 +205,8 @@ def on_loaded():
 
     win_width,win_height,px,py = tool.get_windowCurrentTargetPos()
     win32gui.MoveWindow(hwnd, px, py, win_width, win_height, True)
-    sys_theme()
+    if ucfg.data.get("themeChangeType") == "1":
+        sys_theme()
     # 【启动优化】合并 view_mode 切换与 panel 隐藏为一次 evaluate_js，减少 UI 线程阻塞次数
     view_mode_js = "DisplayModeManager.list_view()" if ucfg.data["view"] == "list" else "DisplayModeManager.grid_view()"
     if ucfg.data["view"] == "list":
