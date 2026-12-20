@@ -115,6 +115,8 @@ def is_wpp_dir(check_path):
 def select_dir():
     global install_path,path_v
     install_path_input = filedialog.askdirectory()
+    if not install_path_input:
+        return
     if os.path.exists(install_path_input):
         if os.listdir(install_path_input)==[] or is_wpp_dir(install_path_input)==True:
             install_path = install_path_input
@@ -228,7 +230,13 @@ def un_install():
                         break
                     sleep(0.5)
         download_inf_var.set("正在删除文件")
-        shutil.rmtree(check_registry_key(),ignore_errors=True)
+        target_install_dir = check_registry_key()
+        if target_install_dir:
+            real_target = os.path.realpath(target_install_dir)
+            drive, tail = os.path.splitdrive(real_target)
+            user_home = os.path.realpath(os.path.expanduser("~"))
+            if tail.strip("\\/") and real_target.lower() != user_home.lower() and os.path.isdir(real_target):
+                shutil.rmtree(real_target, ignore_errors=True)
         pythoncom.CoInitialize()
         if os.path.exists(os.path.join(os.path.expanduser("~"), "Desktop","EasyDesktop.lnk")):
             os.remove(os.path.join(os.path.expanduser("~"), "Desktop","EasyDesktop.lnk"))
@@ -288,20 +296,15 @@ def install():
                         sleep(0.5)
                 
             download_inf_var.set("正在删除文件")
-            un_delDir_list=["wallpaper","plug","char"]
+            keep_dir_names = {"wallpaper", "plug", "char"}
             for filename in os.listdir(install_path):
                 file_path = os.path.join(install_path, filename)
                 if os.path.isfile(file_path):
-                    if not ".json" in file_path:
+                    if not filename.lower().endswith(".json"):
                         os.remove(file_path)
                         download_inf_var.set("正在删除: "+file_path)
                 else:
-                    can_del_s = False
-                    for dir in un_delDir_list:
-                        if dir in file_path:
-                            can_del_s=True
-                            break
-                    if can_del_s==True:
+                    if filename.lower() not in keep_dir_names:
                         shutil.rmtree(file_path)
                         download_inf_var.set("正在删除文件夹: "+file_path)
             # shutil.rmtree(install_path)
@@ -312,16 +315,18 @@ def install():
         filename = resource_path(os.path.join("res","easydesktop.zip"))
         download_inf_var.set("正在解压文件")
         with zipfile.ZipFile(filename, 'r') as zip_ref:
-            total_files = len(zip_ref.infolist())
+            members = zip_ref.infolist()
+            total_files = len(members)
             extracted_files = 0
-            for file in zip_ref.infolist():
+            real_install = os.path.realpath(install_path)
+            for file in members:
                 extracted_files += 1
-                try:
-                    if not os.path.exists(file.filename):
-                        zip_ref.extract(file, install_path)
-                except:
-                    pass
-                progress = (extracted_files / total_files) * 100
+                target_path = os.path.realpath(os.path.join(real_install, file.filename))
+                if os.path.commonpath([real_install, target_path]) != real_install:
+                    raise ValueError(f"检测到不安全的压缩包路径: {file.filename}")
+                if not os.path.exists(target_path):
+                    zip_ref.extract(file, real_install)
+                progress = (extracted_files / total_files) * 100 if total_files else 100
                 progress_num = int(progress)
                 progressbar['value']=int(progress_num)
                 download_inf_var.set("正在解压文件 "+str('[解压进度]: '+str(progress_num)+"%"))

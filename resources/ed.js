@@ -76,6 +76,15 @@ const Utils = {
             }
         }
     },
+    escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    },
+
     /**
      * 获取文件类型显示名称
      */
@@ -85,7 +94,7 @@ const Utils = {
         // console.log(fileType)
 
         const ext = fileName.split('.').pop().toLowerCase();
-        if (CONSTANTS.SCRIPT_TYPES.includes(ext)) {
+        if (CONSTANTS.SCRIPT_TYPES.includes('.' + ext) || CONSTANTS.SCRIPT_TYPES.includes(ext)) {
             return fileType.slice(1) + '脚本文件';
         }
 
@@ -661,9 +670,9 @@ class FileRenderer {
             let gridHtml = this.renderGroupIcon(isGrid,file);
             element.innerHTML = `
                 ${gridHtml}
-                <span draggable="false" ${isGrid==true?'':'style="margin-left:12px;"'} class="${nameClass}">${file.fileName}</span>
+                <span draggable="false" ${isGrid==true?'':'style="margin-left:12px;"'} class="${nameClass}">${Utils.escapeHtml(file.fileName)}</span>
                 <span draggable="false" class="${typeClass}">应用组</span>
-                ${isGrid==false?'':`<div class="group-badge">${file.itemCount}</div>`}
+                ${isGrid==false?'':`<div class="group-badge">${Utils.escapeHtml(file.itemCount)}</div>`}
             `;
             this.attachGroupEvents(element, file);
             return element;
@@ -677,9 +686,9 @@ class FileRenderer {
         const typeClass = isGrid ? 'file-type' : 'file-list-type';
 
         element.innerHTML = `
-            <img draggable = false src="${file.ico}" alt="${file.fileName}" class="${iconClass}">
-            <span draggable = false class="${nameClass}">${file.fileName}</span>
-            <span draggable = false class="${typeClass}">${fileType}</span>
+            <img draggable = false src="${Utils.escapeHtml(file.ico)}" alt="${Utils.escapeHtml(file.fileName)}" class="${iconClass}">
+            <span draggable = false class="${nameClass}">${Utils.escapeHtml(file.fileName)}</span>
+            <span draggable = false class="${typeClass}">${Utils.escapeHtml(fileType)}</span>
         `;
         const cl_e = document.createElement("div")
 
@@ -834,14 +843,14 @@ const MenuManager = {
             DOMCache.get("edit_icon_btn").innerText="自定义图标"
         }
         // 在普通文件右键菜单中显示"添加到组"，隐藏"从组中移除"
+        const addToGroupItem = DOMCache.get('menuAddToGroup');
+        const removeItem = document.getElementById('menuGroupRemoveItem');
         if(config["df_dir"]==AppState.currentPath){
-            const addToGroupItem = DOMCache.get('menuAddToGroup');
             if (addToGroupItem) addToGroupItem.style.display = 'flex';
-            const removeItem = document.getElementById('menuGroupRemoveItem');
             if (removeItem) removeItem.style.display = 'none';
         }else{
-            addToGroupItem.style.display = 'none'
-            removeItem.style.display = 'none'
+            if (addToGroupItem) addToGroupItem.style.display = 'none';
+            if (removeItem) removeItem.style.display = 'none';
         }
         
         disableScroll();
@@ -1691,7 +1700,7 @@ const EventManager = {
                 keys.forEach(gid => {
                     const item = document.createElement('div');
                     item.className = 'context-menu-item';
-                    item.innerHTML = `<i class="fas fa-layer-group"></i><span>${groups[gid].name}</span>`;
+                    item.innerHTML = `<i class="fas fa-layer-group"></i><span>${Utils.escapeHtml(groups[gid].name)}</span>`;
                     item.addEventListener('click', async () => {
                         await GroupManager.addToGroup(gid, [AppState.selectedFile.filePath]);
                         MenuManager.hideAllMenus();
@@ -2224,14 +2233,14 @@ const EventManager = {
                 console.log("当前目录")
                 // document.getElementById("menuNewGroup").style.display="block"
                 // document.getElementById("menuAddToGroup").style.display="block"
-                Utils.uiBoxDisplayChange(document.getElementById("menuNewGroup"),block,true)
-                Utils.uiBoxDisplayChange(document.getElementById("menuAddToGroup"),block,false)
+                Utils.uiBoxDisplayChange(document.getElementById("menuNewGroup"),'block',true)
+                Utils.uiBoxDisplayChange(document.getElementById("menuAddToGroup"),'block',false)
             }else{
                 console.log("非当前目录")
                 // document.getElementById("menuNewGroup").style.display="none"
                 // document.getElementById("menuAddToGroup").style.display="none"
-                Utils.uiBoxDisplayChange(document.getElementById("menuNewGroup"),none,true)
-                Utils.uiBoxDisplayChange(document.getElementById("menuAddToGroup"),none,false)
+                Utils.uiBoxDisplayChange(document.getElementById("menuNewGroup"),'none',true)
+                Utils.uiBoxDisplayChange(document.getElementById("menuAddToGroup"),'none',false)
             }
         });
         // 空白区域右键菜单
@@ -3075,7 +3084,7 @@ window.addEventListener('pywebviewready', async function () {
 // 监听系统主题变化
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', async (e) => {
     const config = await ApiHelper.getConfig();
-    if (config.themeChangeType=="!") {
+    if (config.themeChangeType=="1") {
         const newTheme = e.matches ? 'dark' : 'light';
         await load_theme(newTheme);
     }
@@ -3142,7 +3151,7 @@ async function render_class_btn(){
         if(index == last_group){
             btn.classList.add("active")
         }
-        btn.innerHTML = `<span id="class_title">${index}</span>`
+        btn.innerHTML = `<span id="class_title">${Utils.escapeHtml(index)}</span>`
         btn.onclick = function(){ 
             change_class(index)
         }
@@ -3154,7 +3163,7 @@ async function render_class_btn(){
                     await ApiHelper.call("remove_class",index)
                 }
                 await ApiHelper.call('add_class', rs.files_data ,rs.title);
-                change_class(index)
+                change_class(rs.title)
             }
             render_class_btn()
         });
@@ -3212,7 +3221,8 @@ let enter_click = false;
 window.addEventListener("keydown", function(event) {
     if (event.key === 'Enter') {
         // 输入框活跃或对话框打开时不触发文件点击
-        // if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
         event.preventDefault();
         if (DOMCache.get("renameOverlay").style.display === "flex") return;
         if (DOMCache.get("groupDeleteConfirm").style.display === "flex") return;

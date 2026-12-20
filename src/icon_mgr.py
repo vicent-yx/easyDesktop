@@ -18,14 +18,17 @@ class icon_mgr():
             cfg.iconGetter({"path": path,"temp":temp}),
             capture_output=True,
             text=True,
-            encoding="utf-8"
+            encoding="utf-8",
+            creationflags=subprocess.CREATE_NO_WINDOW,
         )
+        data = None
         if result.returncode == 0:
             lines = result.stdout.strip().split('\n')
-            last_line = lines[-1]
+            last_line = lines[-1] if lines else ""
             try:
                 data = json.loads(last_line)
             except Exception as e:
+                data = None
                 bugs_report("python-iconGetter_parse", f"图标获取器返回数据解析失败: {traceback.format_exc()}",True,result.stdout.strip())
         else:
             data = None

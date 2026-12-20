@@ -21,8 +21,8 @@ if hasattr(sys, '_MEIPASS'):
 else:
     DESKTOP_ICO_PATH = "./desktopICO/"
     ICON_SET_PATH = "./icon_set/"
-    ICON_GETTER = ['python', 'exeIconGet.py']
-    SC_INFO_GETTER = ['python', 'sc.py']
+    ICON_GETTER = [sys.executable, 'exeIconGet.py']
+    SC_INFO_GETTER = [sys.executable, 'sc.py']
 
 def iconGetter(start_data):
     cmd = ICON_GETTER + [json.dumps(start_data)]
