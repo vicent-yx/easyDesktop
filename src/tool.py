@@ -459,8 +459,8 @@ class mouse_state:
         self.listener.start()
         self.listener.join()
 
-    def onclick(self):
-        if self.receive==True:
+    def onclick(self, x, y, button, pressed):
+        if self.receive==True and pressed:
             self.had_click = True
     
     def get_state(self):

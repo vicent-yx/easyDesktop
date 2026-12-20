@@ -19,6 +19,13 @@ import win32event
 import win32file
 import win32pipe
 print("正在启动中...")
+try:
+    windll.shcore.SetProcessDpiAwareness(2)  # Per-Monitor DPI Aware
+except Exception:
+    try:
+        windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
 from window_effect import set_window_rounded_corners
 from src.windowMgr import windowMgr,hotkeyReg
 from src import tool
@@ -117,7 +124,7 @@ WTS_SESSION_UNLOCK = 0x8
 try:
     dll_path = os.environ.get("PYTHONNET_PYDLL")
     if dll_path and os.path.exists(dll_path):
-        windll(dll_path)  # 测试直接加载
+        WinDLL(dll_path)  # 测试直接加载
 except:
     msgbox("无法加载pythonnet")
 
