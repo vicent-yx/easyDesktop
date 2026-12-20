@@ -320,6 +320,18 @@ body {
     color: var(--time-display-color);
 }
 
+/* 透明/半透明背景模式下提升时间文本对比度（#11） */
+body.transparent-bg .time-display {
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="light"] body.transparent-bg .time-display,
+body.transparent-bg[data-theme="light"] .time-display {
+    color: #111827;
+    text-shadow: 0 1px 2px rgba(255, 255, 255, 0.6);
+}
+
 .time-display i {
     color: var(--time-display-icon-color);
 }

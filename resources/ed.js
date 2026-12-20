@@ -933,18 +933,25 @@ const NavigationManager = {
             AppState.setFiles(result.data);
             loadingUI.sets("items_ctn",false)
 
-            // 如果当前选中了分类，先隐藏容器避免渲染全部内容时的闪烁
+            // 如果当前选中了分类，先隐藏容器并跳过全量淡入动画避免闪烁
             const hasClassFilter = last_group !== "" && last_group !== "全部";
+            const gridEl = document.getElementById("filesContainer");
+            const listEl = document.getElementById("filesListContainer");
             if(hasClassFilter){
-                document.getElementById("filesContainer").style.visibility = "hidden";
-                document.getElementById("filesListContainer").style.visibility = "hidden";
+                gridEl.style.visibility = "hidden";
+                listEl.style.visibility = "hidden";
             }
 
-            await fileRenderer.render(result.data,null,ani);
-            if(hasClassFilter){
-                await change_class(last_group);
-                document.getElementById("filesContainer").style.visibility = "visible";
-                document.getElementById("filesListContainer").style.visibility = "visible";
+            try {
+                await fileRenderer.render(result.data, null, hasClassFilter ? false : ani);
+                if(hasClassFilter){
+                    await change_class(last_group);
+                }
+            } finally {
+                if(hasClassFilter){
+                    gridEl.style.visibility = "visible";
+                    listEl.style.visibility = "visible";
+                }
             }
             resolve(true);
         });
@@ -2826,12 +2833,15 @@ async function load_theme(theme,from_fit) {
 }
 async function load_bgType(tid){
     if(tid=="1"){
+        document.body.classList.remove("transparent-bg");
         document.body.style.background = ""
     }else if(tid=="2"){
+        document.body.classList.add("transparent-bg");
         document.body.style.background = "unset"
         document.body.style.backgroundColor = "rgba(0,0,0,0)"
         document.body.style.backdropFilter = "blur(10px)"
     }else{
+        document.body.classList.add("transparent-bg");
         document.body.style.background = "unset"
         if(ThemeManager.now_theme=='light'){
             document.body.style.backgroundColor = "rgba(255,255,255,0.3)"
@@ -3123,7 +3133,13 @@ async function class_filter(path){
         }
         return
     }
-    var classData =  await ApiHelper.call('read_class', path);
+    var classData = await ApiHelper.call('read_class', path);
+    if (!classData || !Array.isArray(classData.files)) {
+        for(file_item of [...ctn.children,...list_ctn.children]){
+            file_item.style.display = "flex"
+        }
+        return
+    }
     var list_data = []
     for(item of classData.files){
         list_data.push(Utils.generateFileId(item.filePath))

@@ -545,12 +545,11 @@ class windowMgr_main():
             self.window_state = True
             
             if ucfg.data["full_screen"] == True:
-                w,h = screen.get_screen_size()
-                width = w
-                height = h
+                width = screen_width
+                height = screen_height
             else:
-                width = ww
-                height = hh
+                width = min(ww, screen_width)
+                height = min(hh, screen_height)
             
             try:
                 windll.user32.keybd_event(0x12, 0, 0, 0)
@@ -577,6 +576,8 @@ class windowMgr_main():
                 end_y = oy
             else:
                 end_x,end_y = tool.get_targetPos(width,height)
+                end_x = max(ox, min(end_x, ox + screen_width - width))
+                end_y = max(oy, min(end_y, oy + screen_height - height))
             
             offset = 1 if len(webview.screens) > 1 else 0
             need_dpi_fix = screen.is_point_on_other_screen(start_x, start_y) and len(webview.screens)>1
