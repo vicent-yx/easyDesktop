@@ -2833,15 +2833,12 @@ async function load_theme(theme,from_fit) {
 }
 async function load_bgType(tid){
     if(tid=="1"){
-        document.body.classList.remove("transparent-bg");
         document.body.style.background = ""
     }else if(tid=="2"){
-        document.body.classList.add("transparent-bg");
         document.body.style.background = "unset"
         document.body.style.backgroundColor = "rgba(0,0,0,0)"
         document.body.style.backdropFilter = "blur(10px)"
     }else{
-        document.body.classList.add("transparent-bg");
         document.body.style.background = "unset"
         if(ThemeManager.now_theme=='light'){
             document.body.style.backgroundColor = "rgba(255,255,255,0.3)"
