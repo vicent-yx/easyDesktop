@@ -101,7 +101,7 @@ def start_exe(file_path):
     )
 
 class AppAPI:
-    file_info_temp = [],
+    file_info_temp = []
     def bug_report(self, part, data,note=False,with_data=None):
         _bugs_report(
             part,
@@ -112,24 +112,34 @@ class AppAPI:
     def is_path_abs(self,path):
         return os.path.isabs(path)
     def change_cl_state(self,filePath, state):
-        cl_data = json.load(open(cfg.CL_DATA_FILE, "r", encoding="utf-8"))
+        with open(cfg.CL_DATA_FILE, "r", encoding="utf-8") as f:
+            cl_data = json.load(f)
         cl_data[filePath] = not state
-        json.dump(cl_data, open(cfg.CL_DATA_FILE, "w", encoding="utf-8"))
+        with open(cfg.CL_DATA_FILE, "w", encoding="utf-8") as f:
+            json.dump(cl_data, f)
     def set_background(self):
         # global ignore_action
         file_types = ("Image Files (*.bmp;*.jpg;*.gif;*.png;*.jpeg)", "All files (*.*)")
         windowMgr.disable_autoClose()
-        bg_file = windowMgr.window.create_file_dialog(file_types=file_types, allow_multiple=False)
-        windowMgr.enable_autoClose()
+        try:
+            bg_file = windowMgr.window.create_file_dialog(file_types=file_types, allow_multiple=False)
+        finally:
+            windowMgr.enable_autoClose()
+        if not bg_file:
+            return None
         bg_file = bg_file[0]
         if bg_file:
-            bg_config_path = "bg." + str(bg_file).split(".")[-1]
+            ext = os.path.splitext(str(bg_file))[1].lstrip(".").lower()
+            if ext not in ("bmp", "jpg", "jpeg", "gif", "png", "webp"):
+                return None
+            bg_config_path = "bg." + ext
             if getattr(sys, 'frozen', False):
-                file_path = "_internal/bg." + str(bg_file).split(".")[-1]
+                file_path = "_internal/bg." + ext
             else:
-                file_path = "bg." + str(bg_file).split(".")[-1]
-            if os.path.exists(ucfg.data["bg"]):
-                os.remove(ucfg.data["bg"])
+                file_path = "bg." + ext
+            old_bg = ucfg.data.get("bg", "")
+            if old_bg and os.path.basename(old_bg).startswith("bg.") and os.path.exists(old_bg):
+                os.remove(old_bg)
             shutil.copy(bg_file, file_path)
             return bg_config_path
         return None
@@ -231,20 +241,31 @@ class AppAPI:
         return {"success": True}
 
     def copy_file(self, file_path):
-        subprocess.run(
-            ["powershell", "-Command", f"Get-Item {file_path} | Set-Clipboard"],
+        env = os.environ.copy()
+        env["ED_COPY_PATH"] = os.path.realpath(file_path)
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", "Get-Item -LiteralPath $env:ED_COPY_PATH | Set-Clipboard"],
             shell=False,
+            env=env,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
+        if result.returncode != 0:
+            return {"success": False, "message": "复制失败"}
         return {"success": True}
 
     def rename_file(self, file_path, new_name):
+        if not new_name or any(sep in new_name for sep in ("/", "\\")) or new_name in (".", ".."):
+            return {"success": False, "message": "文件名不合法"}
+        parent_dir = os.path.dirname(file_path)
         if os.path.isfile(file_path):
-            new_path = os.path.join(os.path.dirname(file_path), new_name + os.path.splitext(file_path)[1])
+            new_path = os.path.join(parent_dir, new_name + os.path.splitext(file_path)[1])
         else:
-            new_path = os.path.join(os.path.dirname(file_path), new_name)
-        os.rename(file_path, os.path.join(os.path.dirname(file_path), new_path))
-        return {"success": True, "file": new_path}
+            new_path = os.path.join(parent_dir, new_name)
+        try:
+            os.rename(file_path, new_path)
+            return {"success": True, "file": new_path}
+        except OSError as e:
+            return {"success": False, "message": str(e)}
 
     def remove_file(self, file_path, del_type="remove"):
         try:
@@ -258,8 +279,10 @@ class AppAPI:
                 shutil.rmtree(file_path)
             else:
                 return {"success": False, "message": "目标不存在或已被删除"}
-        except Exception:
+        except PermissionError:
             return {"success": False, "message": "拒绝访问（无权限）"}
+        except OSError as e:
+            return {"success": False, "message": str(e)}
         return {"success": True}
 
     def new_file(self, suffix, current_path):
@@ -575,16 +598,20 @@ class AppAPI:
                 os.mkdir(cfg.ICON_SET_PATH)
             new_iconPath = os.path.join(cfg.ICON_SET_PATH,os.path.basename(icon_path))
             shutil.copy(icon_path, new_iconPath)
-            # 删除旧图标
+            # 删除旧图标（仅允许删除应用图标目录内的文件）
             if file_path in ucfg.data["ico"]:
-                if os.path.exists(ucfg.data["ico"][file_path]):
-                    os.remove(ucfg.data["ico"][file_path])
+                old_icon = os.path.realpath(ucfg.data["ico"][file_path])
+                icon_root = os.path.realpath(cfg.ICON_SET_PATH)
+                if os.path.commonpath([icon_root, old_icon]) == icon_root and os.path.exists(old_icon):
+                    os.remove(old_icon)
             # 保存新图标
             ucfg.data["ico"][file_path] = os.path.join("icon_set",os.path.basename(icon_path))
-            json.dump(ucfg.data, open("ucfg.data.json", "w", encoding="utf-8"))
+            ucfg.save_config()
             return {"success":True}
         
     def clean_temp(self):
+        if os.path.exists(cfg.DESKTOP_ICO_PATH):
+            shutil.rmtree(cfg.DESKTOP_ICO_PATH)
         if os.path.exists("desktopICO"):
             shutil.rmtree("desktopICO")
         if os.path.exists("itemsTemp.json"):

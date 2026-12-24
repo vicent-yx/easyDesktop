@@ -4,41 +4,8 @@ import os
 import winreg
 
 def set_shutdown_registry():
-    """设置注册表以在关机时自动结束进程，避免.NET Framework阻止关机提示"""
-    settings = {
-        # 自动结束无响应任务，不弹出"等待程序关闭"对话框
-        (winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop"): {
-            "AutoEndTasks": "1",
-            "WaitToKillAppTimeout": "2000",
-        },
-    }
-
-    for (hkey, subkey), values in settings.items():
-        try:
-            key = winreg.OpenKey(hkey, subkey, 0, winreg.KEY_SET_VALUE)
-            for name, data in values.items():
-                winreg.SetValueEx(key, name, 0, winreg.REG_SZ, data)
-            winreg.CloseKey(key)
-            print(f"[注册表] 已设置 {subkey}: {values}")
-        except PermissionError:
-            print(f"[注册表] 权限不足，跳过 {subkey}")
-        except Exception as e:
-            print(f"[注册表] 设置 {subkey} 失败: {e}")
-
-    # WaitToKillServiceTimeout 位于 HKLM，需要管理员权限
-    try:
-        key = winreg.OpenKey(
-            winreg.HKEY_LOCAL_MACHINE,
-            r"SYSTEM\CurrentControlSet\Control",
-            0, winreg.KEY_SET_VALUE
-        )
-        winreg.SetValueEx(key, "WaitToKillServiceTimeout", 0, winreg.REG_SZ, "2000")
-        winreg.CloseKey(key)
-        print("[注册表] 已设置 HKLM\\WaitToKillServiceTimeout = 2000")
-    except PermissionError:
-        print("[注册表] 权限不足，跳过 HKLM\\WaitToKillServiceTimeout（需管理员）")
-    except Exception as e:
-        print(f"[注册表] 设置 WaitToKillServiceTimeout 失败: {e}")
+    """保留接口兼容；不再修改系统级关机注册表（AutoEndTasks / WaitToKill*Timeout）。"""
+    return
 
 
 class ShutdownHandler:

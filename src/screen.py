@@ -125,16 +125,17 @@ def is_point_on_other_screen(x, y):
     return point_screen_id != active_screen.getActive()
 
 
-def get_active_screen_size(with_origin=False, with_work_area=False):
+def get_active_screen_size(with_origin=False, with_work_area=False, use_cursor=False):
     """
     获取屏幕的宽高
 
     参数:
         with_origin: 是否返回原点坐标
         with_work_area: 是否返回工作区域完整信息
+        use_cursor: 是否实时按鼠标所在屏幕计算（忽略上一次 markActive 缓存）
     返回: (width, height) 或 (width, height, left, top) 或 (width, height, left, top, right, bottom)
     """
-    screen_id = _resolve_screen_id()
+    screen_id = screenInfo.get_active_monitor_id() if use_cursor else _resolve_screen_id()
 
     # 确定要获取的显示器：ID 无效时回退到鼠标所在的屏幕
     monitor = _get_monitor_by_screen_id(screen_id)

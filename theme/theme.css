@@ -1,5 +1,4 @@
-/* 引入基础框架样式 */
-@import url('frame.css');
+/* frame.css 已在 HTML 中通过 <link> 引入，避免重复加载 */
 
 :root {
     /* 默认主题 (dark) */

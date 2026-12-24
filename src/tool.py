@@ -157,8 +157,8 @@ def get_mousePosition():
             time.sleep(0.5)
     return mouse_x, mouse_y
 def is_desktop_and_mouse_in_corner(wait=0):
-    # 使用鼠标所在实际显示器的尺寸和原点，支持多显示器
-    screen_width, screen_height, ox, oy = screen.get_active_screen_size(True)
+    # 使用鼠标当前所在实际显示器的尺寸和原点，避免 active_screen 仍停留在旧屏幕导致副屏无法呼出
+    screen_width, screen_height, ox, oy = screen.get_active_screen_size(True, use_cursor=True)
     corner_size = cfg.cornerSize_m[ucfg.data["corner_size"]][0]  # 角落区域的边长
     if ucfg.data["outPos"]=="1":
         corner_rect = (ox, oy + screen_height - corner_size, ox + corner_size, oy + screen_height)
@@ -459,8 +459,8 @@ class mouse_state:
         self.listener.start()
         self.listener.join()
 
-    def onclick(self):
-        if self.receive==True:
+    def onclick(self, x, y, button, pressed):
+        if self.receive==True and pressed:
             self.had_click = True
     
     def get_state(self):

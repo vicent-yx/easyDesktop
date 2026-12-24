@@ -78,36 +78,59 @@ def _hicon_to_pil_image(hicon) -> Image.Image:
     except Exception:
         pass
 
-    hdc_screen = win32ui.CreateDCFromHandle(win32gui.GetDC(0))
-    hbmp = win32ui.CreateBitmap()
-    hbmp.CreateCompatibleBitmap(hdc_screen, ico_x, ico_y)
-
-    hdc_mem = hdc_screen.CreateCompatibleDC()
-    hdc_mem.SelectObject(hbmp)
-    hdc_mem.DrawIcon((0, 0), hicon)
-
-    bmp_info = hbmp.GetInfo()
-    bmp_bytes = hbmp.GetBitmapBits(True)
-
-    img = Image.frombuffer(
-        "RGBA",
-        (bmp_info["bmWidth"], bmp_info["bmHeight"]),
-        bmp_bytes,
-        "raw",
-        "BGRA",
-        0,
-        1
-    )
-
-    # 清理 GDI 资源
+    hdc_raw = win32gui.GetDC(0)
+    hdc_screen = None
+    hdc_mem = None
+    hbmp = None
+    old_bmp = None
     try:
-        del hdc_mem
-        del hbmp
-        del hdc_screen
-    except Exception:
-        pass
+        hdc_screen = win32ui.CreateDCFromHandle(hdc_raw)
+        hbmp = win32ui.CreateBitmap()
+        hbmp.CreateCompatibleBitmap(hdc_screen, ico_x, ico_y)
 
-    return img
+        hdc_mem = hdc_screen.CreateCompatibleDC()
+        old_bmp = hdc_mem.SelectObject(hbmp)
+        hdc_mem.DrawIcon((0, 0), hicon)
+
+        bmp_info = hbmp.GetInfo()
+        bmp_bytes = hbmp.GetBitmapBits(True)
+
+        img = Image.frombuffer(
+            "RGBA",
+            (bmp_info["bmWidth"], bmp_info["bmHeight"]),
+            bmp_bytes,
+            "raw",
+            "BGRA",
+            0,
+            1
+        )
+        return img
+    finally:
+        try:
+            if hdc_mem is not None and old_bmp is not None:
+                hdc_mem.SelectObject(old_bmp)
+        except Exception:
+            pass
+        try:
+            if hdc_mem is not None:
+                hdc_mem.DeleteDC()
+        except Exception:
+            pass
+        try:
+            if hbmp is not None:
+                win32gui.DeleteObject(hbmp.GetHandle())
+        except Exception:
+            pass
+        try:
+            if hdc_screen is not None:
+                del hdc_screen
+        except Exception:
+            pass
+        try:
+            if hdc_raw:
+                win32gui.ReleaseDC(0, hdc_raw)
+        except Exception:
+            pass
 
 def _extract_icon_privateextracticons(exe_path: str, size: int = 256):
     # 使用 Win32 PrivateExtractIconsW 提取指定尺寸的图标
@@ -182,7 +205,11 @@ def turn_png(file_path):
                 return "./resources/file_icos/exe.png"
 
 def get_shortcut_icon_win32(lnk_path, name):
+    import pythoncom
+    com_inited = False
     try:
+        pythoncom.CoInitialize()
+        com_inited = True
         shell = win32com.client.Dispatch("WScript.Shell")
         shortcut = shell.CreateShortCut(lnk_path)
         result = ""
@@ -222,6 +249,12 @@ def get_shortcut_icon_win32(lnk_path, name):
     except Exception as e:
         print(f"处理快捷方式 {lnk_path} 时出错: {e}")
         return None
+    finally:
+        if com_inited:
+            try:
+                pythoncom.CoUninitialize()
+            except Exception:
+                pass
 
 def get_icon(exe_path, name,temp=True):
     try:
@@ -330,6 +363,13 @@ def get_url_icon(url_path):
         return None
 
     # 从文件资源中提取图标
+    large = []
+    small = []
+    hdc_raw = 0
+    hdc_screen = None
+    hdc_mem = None
+    hbmp = None
+    old_bmp = None
     try:
         large, small = win32gui.ExtractIconEx(icon_file, icon_index)
         if not large and not small:
@@ -337,20 +377,17 @@ def get_url_icon(url_path):
         hicon = large[0] if large else small[0]
         ico_x = win32api.GetSystemMetrics(win32con.SM_CXICON)
         ico_y = win32api.GetSystemMetrics(win32con.SM_CYICON)
-        hdc = win32ui.CreateDCFromHandle(win32gui.GetDC(0))
+        hdc_raw = win32gui.GetDC(0)
+        hdc_screen = win32ui.CreateDCFromHandle(hdc_raw)
         hbmp = win32ui.CreateBitmap()
-        hbmp.CreateCompatibleBitmap(hdc, ico_x, ico_y)
-        hdc = hdc.CreateCompatibleDC()
-        hdc.SelectObject(hbmp)
-        hdc.DrawIcon((0, 0), hicon)
+        hbmp.CreateCompatibleBitmap(hdc_screen, ico_x, ico_y)
+        hdc_mem = hdc_screen.CreateCompatibleDC()
+        old_bmp = hdc_mem.SelectObject(hbmp)
+        hdc_mem.DrawIcon((0, 0), hicon)
         bmp_info = hbmp.GetInfo()
         bmp_bytes = hbmp.GetBitmapBits(True)
         image = Image.frombuffer("RGBA", (bmp_info["bmWidth"], bmp_info["bmHeight"]), bmp_bytes, "raw", "BGRA", 0, 1)
 
-        # 清理资源
-        win32gui.DestroyIcon(hicon)
-        del hdc
-        del hbmp
         out_dir = os.path.join(cfg.DESKTOP_ICO_PATH, dir_name)
         _ensure_dir(out_dir)
 
@@ -361,6 +398,38 @@ def get_url_icon(url_path):
     except Exception as e:
         print(f"提取图标失败: {e}")
         return None
+    finally:
+        for h in list(large) + list(small):
+            if h:
+                try:
+                    win32gui.DestroyIcon(h)
+                except Exception:
+                    pass
+        try:
+            if hdc_mem is not None and old_bmp is not None:
+                hdc_mem.SelectObject(old_bmp)
+        except Exception:
+            pass
+        try:
+            if hdc_mem is not None:
+                hdc_mem.DeleteDC()
+        except Exception:
+            pass
+        try:
+            if hbmp is not None:
+                win32gui.DeleteObject(hbmp.GetHandle())
+        except Exception:
+            pass
+        try:
+            if hdc_screen is not None:
+                del hdc_screen
+        except Exception:
+            pass
+        try:
+            if hdc_raw:
+                win32gui.ReleaseDC(0, hdc_raw)
+        except Exception:
+            pass
 
 def get_shortcut_target(shortcut_path, sec=False):
     if not shortcut_path or not os.path.exists(shortcut_path):

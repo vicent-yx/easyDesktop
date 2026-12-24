@@ -55,6 +55,9 @@ MonitorEnumProc = ctypes.WINFUNCTYPE(
 )
 
 
+import threading
+
+_monitor_lock = threading.RLock()
 _enum_tmp = []
 _monitors = []         # 按设备名排序后的 HMONITOR 列表（索引即屏幕ID）
 _monitor_devices = []  # 与 _monitors 一一对应的设备名（如 \\.\DISPLAY1）
@@ -77,23 +80,24 @@ def _refresh_monitors():
     显示器在任何进程、任何时刻都得到一致的ID顺序。
     """
     global _monitors, _monitor_devices, _monitor_infos
-    _enum_tmp.clear()
-    user32.EnumDisplayMonitors(
-        0,
-        0,
-        MonitorEnumProc(_enum_proc),
-        0,
-    )
-    pairs = []
-    for h in _enum_tmp:
-        info = MONITORINFOEX()
-        info.cbSize = ctypes.sizeof(info)
-        if user32.GetMonitorInfoW(h, ctypes.byref(info)):
-            pairs.append((info.szDevice, h, info))
-    pairs.sort(key=lambda p: p[0])
-    _monitor_devices = [p[0] for p in pairs]
-    _monitors = [p[1] for p in pairs]
-    _monitor_infos = [p[2] for p in pairs]
+    with _monitor_lock:
+        _enum_tmp.clear()
+        user32.EnumDisplayMonitors(
+            0,
+            0,
+            MonitorEnumProc(_enum_proc),
+            0,
+        )
+        pairs = []
+        for h in _enum_tmp:
+            info = MONITORINFOEX()
+            info.cbSize = ctypes.sizeof(info)
+            if user32.GetMonitorInfoW(h, ctypes.byref(info)):
+                pairs.append((info.szDevice, h, info))
+        pairs.sort(key=lambda p: p[0])
+        _monitor_devices = [p[0] for p in pairs]
+        _monitors = [p[1] for p in pairs]
+        _monitor_infos = [p[2] for p in pairs]
 
 
 def get_active_monitor_id():
