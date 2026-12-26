@@ -4,6 +4,8 @@ import re
 import shutil
 import tempfile
 import ctypes
+import uuid
+import threading
 from ctypes import wintypes
 
 import config as cfg
@@ -16,20 +18,36 @@ from PIL import Image
 # 【启动优化 P2｜风险:低】icoextract(含 pefile) 仅 exe 图标 Win32 提取失败的 fallback 才用，
 # 已改为函数内惰性导入，移出冷启动 import 链。
 
-_temp_cleaned = False
-def _clean_temp_once():
-    # 原在 import 顶层 rmtree('./temp')（把磁盘副作用放在 import 期的反模式）。
-    # 改为首次实际使用 ./temp 时再清理一次，移出冷启动 import 链。
-    global _temp_cleaned
-    if _temp_cleaned:
+_temp_cleanup_done = False
+
+def _make_temp_lnk_path():
+    """为每次快捷方式解析生成全局唯一的临时 .lnk 路径。
+
+    原实现用秒级时间戳做文件名，同一秒内的多个 .lnk 会重名；主进程、
+    后台线程与图标提取子进程并发处理桌面项时互相覆盖/删除同一个文件，
+    导致 WinError 2 / WinError 6 / PermissionError。
+    """
+    global _temp_cleanup_done
+    base = os.path.join(tempfile.gettempdir(), f"easyDesktop_icon_{os.getpid()}")
+    if not _temp_cleanup_done:
+        _temp_cleanup_done = True
+        _cleanup_stale_temp_lnk(base)
+    os.makedirs(base, exist_ok=True)
+    name = f"{threading.get_ident()}_{uuid.uuid4().hex}.lnk"
+    return os.path.join(base, name)
+
+def _cleanup_stale_temp_lnk(base, max_age_sec=3600):
+    """只清理本进程自己目录里的过期文件，绝不 rmtree 共享目录。"""
+    if not os.path.isdir(base):
         return
-    _temp_cleaned = True
-    try:
-        if os.path.exists("./temp"):
-            shutil.rmtree("./temp")
-            os.makedirs("./temp")
-    except Exception:
-        pass
+    now = time.time()
+    for name in os.listdir(base):
+        p = os.path.join(base, name)
+        try:
+            if now - os.path.getmtime(p) > max_age_sec:
+                os.remove(p)
+        except OSError:
+            pass
 
 def _ensure_dir(path: str):
     if not os.path.exists(path):
@@ -60,36 +78,59 @@ def _hicon_to_pil_image(hicon) -> Image.Image:
     except Exception:
         pass
 
-    hdc_screen = win32ui.CreateDCFromHandle(win32gui.GetDC(0))
-    hbmp = win32ui.CreateBitmap()
-    hbmp.CreateCompatibleBitmap(hdc_screen, ico_x, ico_y)
-
-    hdc_mem = hdc_screen.CreateCompatibleDC()
-    hdc_mem.SelectObject(hbmp)
-    hdc_mem.DrawIcon((0, 0), hicon)
-
-    bmp_info = hbmp.GetInfo()
-    bmp_bytes = hbmp.GetBitmapBits(True)
-
-    img = Image.frombuffer(
-        "RGBA",
-        (bmp_info["bmWidth"], bmp_info["bmHeight"]),
-        bmp_bytes,
-        "raw",
-        "BGRA",
-        0,
-        1
-    )
-
-    # 清理 GDI 资源
+    hdc_raw = win32gui.GetDC(0)
+    hdc_screen = None
+    hdc_mem = None
+    hbmp = None
+    old_bmp = None
     try:
-        del hdc_mem
-        del hbmp
-        del hdc_screen
-    except Exception:
-        pass
+        hdc_screen = win32ui.CreateDCFromHandle(hdc_raw)
+        hbmp = win32ui.CreateBitmap()
+        hbmp.CreateCompatibleBitmap(hdc_screen, ico_x, ico_y)
 
-    return img
+        hdc_mem = hdc_screen.CreateCompatibleDC()
+        old_bmp = hdc_mem.SelectObject(hbmp)
+        hdc_mem.DrawIcon((0, 0), hicon)
+
+        bmp_info = hbmp.GetInfo()
+        bmp_bytes = hbmp.GetBitmapBits(True)
+
+        img = Image.frombuffer(
+            "RGBA",
+            (bmp_info["bmWidth"], bmp_info["bmHeight"]),
+            bmp_bytes,
+            "raw",
+            "BGRA",
+            0,
+            1
+        )
+        return img
+    finally:
+        try:
+            if hdc_mem is not None and old_bmp is not None:
+                hdc_mem.SelectObject(old_bmp)
+        except Exception:
+            pass
+        try:
+            if hdc_mem is not None:
+                hdc_mem.DeleteDC()
+        except Exception:
+            pass
+        try:
+            if hbmp is not None:
+                win32gui.DeleteObject(hbmp.GetHandle())
+        except Exception:
+            pass
+        try:
+            if hdc_screen is not None:
+                del hdc_screen
+        except Exception:
+            pass
+        try:
+            if hdc_raw:
+                win32gui.ReleaseDC(0, hdc_raw)
+        except Exception:
+            pass
 
 def _extract_icon_privateextracticons(exe_path: str, size: int = 256):
     # 使用 Win32 PrivateExtractIconsW 提取指定尺寸的图标
@@ -164,7 +205,11 @@ def turn_png(file_path):
                 return "./resources/file_icos/exe.png"
 
 def get_shortcut_icon_win32(lnk_path, name):
+    import pythoncom
+    com_inited = False
     try:
+        pythoncom.CoInitialize()
+        com_inited = True
         shell = win32com.client.Dispatch("WScript.Shell")
         shortcut = shell.CreateShortCut(lnk_path)
         result = ""
@@ -204,6 +249,12 @@ def get_shortcut_icon_win32(lnk_path, name):
     except Exception as e:
         print(f"处理快捷方式 {lnk_path} 时出错: {e}")
         return None
+    finally:
+        if com_inited:
+            try:
+                pythoncom.CoUninitialize()
+            except Exception:
+                pass
 
 def get_icon(exe_path, name,temp=True):
     try:
@@ -312,6 +363,13 @@ def get_url_icon(url_path):
         return None
 
     # 从文件资源中提取图标
+    large = []
+    small = []
+    hdc_raw = 0
+    hdc_screen = None
+    hdc_mem = None
+    hbmp = None
+    old_bmp = None
     try:
         large, small = win32gui.ExtractIconEx(icon_file, icon_index)
         if not large and not small:
@@ -319,20 +377,17 @@ def get_url_icon(url_path):
         hicon = large[0] if large else small[0]
         ico_x = win32api.GetSystemMetrics(win32con.SM_CXICON)
         ico_y = win32api.GetSystemMetrics(win32con.SM_CYICON)
-        hdc = win32ui.CreateDCFromHandle(win32gui.GetDC(0))
+        hdc_raw = win32gui.GetDC(0)
+        hdc_screen = win32ui.CreateDCFromHandle(hdc_raw)
         hbmp = win32ui.CreateBitmap()
-        hbmp.CreateCompatibleBitmap(hdc, ico_x, ico_y)
-        hdc = hdc.CreateCompatibleDC()
-        hdc.SelectObject(hbmp)
-        hdc.DrawIcon((0, 0), hicon)
+        hbmp.CreateCompatibleBitmap(hdc_screen, ico_x, ico_y)
+        hdc_mem = hdc_screen.CreateCompatibleDC()
+        old_bmp = hdc_mem.SelectObject(hbmp)
+        hdc_mem.DrawIcon((0, 0), hicon)
         bmp_info = hbmp.GetInfo()
         bmp_bytes = hbmp.GetBitmapBits(True)
         image = Image.frombuffer("RGBA", (bmp_info["bmWidth"], bmp_info["bmHeight"]), bmp_bytes, "raw", "BGRA", 0, 1)
 
-        # 清理资源
-        win32gui.DestroyIcon(hicon)
-        del hdc
-        del hbmp
         out_dir = os.path.join(cfg.DESKTOP_ICO_PATH, dir_name)
         _ensure_dir(out_dir)
 
@@ -343,26 +398,65 @@ def get_url_icon(url_path):
     except Exception as e:
         print(f"提取图标失败: {e}")
         return None
-
-def get_shortcut_target(shortcut_path,sec=False):
-    if not os.path.exists(shortcut_path):
-        raise FileNotFoundError(f"快捷方式文件 {shortcut_path} 不存在")
-
-    shell = win32com.client.Dispatch("WScript.Shell")
-    shortcut = shell.CreateShortcut(shortcut_path)
-    target = shortcut.TargetPath
-    if target == "" and sec==False:
-        _clean_temp_once()
-        if not os.path.exists("./temp"):
-            os.makedirs("./temp")
-        temp_name = str(int(time.time())) + ".lnk"
-        shutil.copy(shortcut_path, "./temp/" + temp_name)
-        target = get_shortcut_target(f"./temp/{temp_name}",True)
+    finally:
+        for h in list(large) + list(small):
+            if h:
+                try:
+                    win32gui.DestroyIcon(h)
+                except Exception:
+                    pass
         try:
-            os.remove(f"./temp/{temp_name}")
+            if hdc_mem is not None and old_bmp is not None:
+                hdc_mem.SelectObject(old_bmp)
         except Exception:
             pass
-    return target
+        try:
+            if hdc_mem is not None:
+                hdc_mem.DeleteDC()
+        except Exception:
+            pass
+        try:
+            if hbmp is not None:
+                win32gui.DeleteObject(hbmp.GetHandle())
+        except Exception:
+            pass
+        try:
+            if hdc_screen is not None:
+                del hdc_screen
+        except Exception:
+            pass
+        try:
+            if hdc_raw:
+                win32gui.ReleaseDC(0, hdc_raw)
+        except Exception:
+            pass
+
+def get_shortcut_target(shortcut_path, sec=False):
+    if not shortcut_path or not os.path.exists(shortcut_path):
+        return ""
+
+    try:
+        shell = win32com.client.Dispatch("WScript.Shell")
+        shortcut = shell.CreateShortcut(shortcut_path)
+        target = shortcut.TargetPath
+
+        if target == "" and not sec:
+            tmp = _make_temp_lnk_path()
+            try:
+                # 用 copyfile 而非 copy：shutil.copy = copyfile + copymode，
+                # copymode 在目标被并发删除/占用时会抛 WinError 2 / PermissionError。
+                shutil.copyfile(shortcut_path, tmp)
+                target = get_shortcut_target(tmp, True)
+            finally:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+        return target
+    except Exception as e:
+        # 单个快捷方式解析失败不应中断整页渲染，也不要刷错误上报。
+        print(f"解析快捷方式失败 {shortcut_path}: {e}")
+        return ""
 
 def match_ico(file_name):
     print("match_ico " + file_name)

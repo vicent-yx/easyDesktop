@@ -1,3 +1,6 @@
+from src.bootstrap import setup_quiet as _setup_runtime
+_setup_runtime()
+
 from win32com.client import Dispatch
 import pythoncom
 import zipfile
@@ -15,8 +18,9 @@ import psutil
 import json
 import win32com
 import subprocess
-from src.appAction import report
+from src.callAppAction import report
 import traceback
+from src.screen import get_screen_size
 progressbar=""
 
 # 数据结构升级
@@ -115,6 +119,8 @@ def is_wpp_dir(check_path):
 def select_dir():
     global install_path,path_v
     install_path_input = filedialog.askdirectory()
+    if not install_path_input:
+        return
     if os.path.exists(install_path_input):
         if os.listdir(install_path_input)==[] or is_wpp_dir(install_path_input)==True:
             install_path = install_path_input
@@ -228,7 +234,13 @@ def un_install():
                         break
                     sleep(0.5)
         download_inf_var.set("正在删除文件")
-        shutil.rmtree(check_registry_key(),ignore_errors=True)
+        target_install_dir = check_registry_key()
+        if target_install_dir:
+            real_target = os.path.realpath(target_install_dir)
+            drive, tail = os.path.splitdrive(real_target)
+            user_home = os.path.realpath(os.path.expanduser("~"))
+            if tail.strip("\\/") and real_target.lower() != user_home.lower() and os.path.isdir(real_target):
+                shutil.rmtree(real_target, ignore_errors=True)
         pythoncom.CoInitialize()
         if os.path.exists(os.path.join(os.path.expanduser("~"), "Desktop","EasyDesktop.lnk")):
             os.remove(os.path.join(os.path.expanduser("~"), "Desktop","EasyDesktop.lnk"))
@@ -288,20 +300,15 @@ def install():
                         sleep(0.5)
                 
             download_inf_var.set("正在删除文件")
-            un_delDir_list=["wallpaper","plug","char"]
+            keep_dir_names = {"wallpaper", "plug", "char"}
             for filename in os.listdir(install_path):
                 file_path = os.path.join(install_path, filename)
                 if os.path.isfile(file_path):
-                    if not ".json" in file_path:
+                    if not filename.lower().endswith(".json"):
                         os.remove(file_path)
                         download_inf_var.set("正在删除: "+file_path)
                 else:
-                    can_del_s = False
-                    for dir in un_delDir_list:
-                        if dir in file_path:
-                            can_del_s=True
-                            break
-                    if can_del_s==True:
+                    if filename.lower() not in keep_dir_names:
                         shutil.rmtree(file_path)
                         download_inf_var.set("正在删除文件夹: "+file_path)
             # shutil.rmtree(install_path)
@@ -312,16 +319,18 @@ def install():
         filename = resource_path(os.path.join("res","easydesktop.zip"))
         download_inf_var.set("正在解压文件")
         with zipfile.ZipFile(filename, 'r') as zip_ref:
-            total_files = len(zip_ref.infolist())
+            members = zip_ref.infolist()
+            total_files = len(members)
             extracted_files = 0
-            for file in zip_ref.infolist():
+            real_install = os.path.realpath(install_path)
+            for file in members:
                 extracted_files += 1
-                try:
-                    if not os.path.exists(file.filename):
-                        zip_ref.extract(file, install_path)
-                except:
-                    pass
-                progress = (extracted_files / total_files) * 100
+                target_path = os.path.realpath(os.path.join(real_install, file.filename))
+                if os.path.commonpath([real_install, target_path]) != real_install:
+                    raise ValueError(f"检测到不安全的压缩包路径: {file.filename}")
+                if not os.path.exists(target_path):
+                    zip_ref.extract(file, real_install)
+                progress = (extracted_files / total_files) * 100 if total_files else 100
                 progress_num = int(progress)
                 progressbar['value']=int(progress_num)
                 download_inf_var.set("正在解压文件 "+str('[解压进度]: '+str(progress_num)+"%"))
@@ -481,9 +490,15 @@ install_path = os.path.join(os.environ.get('APPDATA'),"EasyDesktop")
 install_started = False
 install_type = "install"  # 默认操作类型
 
+check_reg=check_registry_key()
+
 window = tkinter.Tk()
 window.title("EasyDesktop - 安装")
-window.geometry("600x400")
+sw,sh = get_screen_size()
+ww = sw*0.3
+wh = int((ww/6)*4)
+window.geometry(f"{str(int(ww))}x{str(wh)}")
+# window.geometry("600x400")
 window.resizable(False,False)
 
 # 设置样式
@@ -503,28 +518,37 @@ background_label.place(x=0, y=0, relwidth=1, relheight=1)
 
 # 创建主容器框架
 main_frame = tkinter.Frame(window, bg="white", relief="flat", bd=1)
-main_frame.place(relx=0.5, rely=0.5, anchor="center", width=550, height=350)
+main_frame.place(relx=0.5, rely=0.5, anchor="center", relwidth=0.92, relheight=0.88)
 
 tkinter.Label(main_frame, image=logo_img, bg="white").pack(anchor="center", pady=20)
 
 path_input_frame = tkinter.Frame(main_frame, bg="white")
 path_v = tkinter.StringVar()
 path_v.set(install_path)
+
+if check_reg == None:
+    tkinter.Button(path_input_frame, text="浏览", width=8, height=1, 
+                command=select_dir, bg="#0078D7", fg="white", 
+                font=("微软雅黑", 9, "bold"), relief="flat",
+                activebackground="#106EBE").pack(side="right", padx=(10, 0))
+else:
+    fd_btn = tkinter.Button(path_input_frame, text="浏览", width=8, height=1, 
+               command=select_dir, bg="#C0C0C0", fg="white", 
+               font=("微软雅黑", 9, "bold"), relief="flat",
+               activebackground="#106EBE")
+    fd_btn.pack(side="right", padx=(10, 0))
+    fd_btn["state"] = "disabled"
 tkinter.Label(path_input_frame, textvariable=path_v, width=40, height=1, 
               bg="#f8f9fa", fg="#333333", font=("微软雅黑", 10),
               relief="solid", bd=1, anchor="w", padx=10).pack(side="left", fill="both", expand=True)
-tkinter.Button(path_input_frame, text="浏览", width=8, height=1, 
-               command=select_dir, bg="#0078D7", fg="white", 
-               font=("微软雅黑", 9, "bold"), relief="flat",
-               activebackground="#106EBE").pack(side="right", padx=(10, 0))
 path_input_frame.pack(pady=15, fill="x", padx=50)
 
 start_btn=tkinter.Button(main_frame, text="开始安装", width=20, height=1, 
                         font=("微软雅黑", 12, "bold"), command=go_install,
                         bg="#0078D7", fg="white", relief="flat",
                         activebackground="#106EBE")
-if check_registry_key()!=None:
-    install_path=check_registry_key()
+if check_reg!=None:
+    install_path=check_reg
     path_v.set(install_path)
     start_btn=tkinter.Button(main_frame, text="更新程序", width=20, height=1,
                             font=("微软雅黑", 12, "bold"), command=go_install,
@@ -535,7 +559,7 @@ if check_registry_key()!=None:
                                 bg="#D83B01", fg="white", relief="flat",
                                 activebackground="#C13501")
 start_btn.pack(pady=5)
-if check_registry_key()!=None:
+if check_reg!=None:
     uninstall_btn.pack(pady=5)
 
 

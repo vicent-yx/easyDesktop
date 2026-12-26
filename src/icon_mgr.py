@@ -4,7 +4,7 @@ import config as cfg
 import subprocess
 from src.ucfg import ucfg
 import json
-from .appAction.report import bugs_report
+from .callAppAction import bugs_report
 import traceback
 class icon_mgr():
     def __init__(self):
@@ -18,14 +18,17 @@ class icon_mgr():
             cfg.iconGetter({"path": path,"temp":temp}),
             capture_output=True,
             text=True,
-            encoding="utf-8"
+            encoding="utf-8",
+            creationflags=subprocess.CREATE_NO_WINDOW,
         )
+        data = None
         if result.returncode == 0:
             lines = result.stdout.strip().split('\n')
-            last_line = lines[-1]
+            last_line = lines[-1] if lines else ""
             try:
                 data = json.loads(last_line)
             except Exception as e:
+                data = None
                 bugs_report("python-iconGetter_parse", f"图标获取器返回数据解析失败: {traceback.format_exc()}",True,result.stdout.strip())
         else:
             data = None
@@ -46,7 +49,7 @@ class icon_mgr():
                     break
                 if item.endswith(".lnk"):
                     full_path = getIcon.get_shortcut_target(full_path)
-                    if full_path!=None and os.path.exists(full_path):
+                    if full_path and os.path.exists(full_path):
                         if os.path.isfile(full_path) and (full_path.endswith(".exe") or full_path.endswith(".EXE")):
                             r=True
                             break
@@ -120,7 +123,7 @@ class icon_mgr():
             else:
                 # 从快捷方式指向的文件获取
                 target_path = getIcon.get_shortcut_target(file_path)
-                if not os.path.exists(target_path):
+                if not target_path or not os.path.exists(target_path):
                     return self.icon_file(file_path)
                 ltExt = os.path.splitext(target_path)[1]
                 if os.path.isfile(target_path):

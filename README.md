@@ -84,6 +84,30 @@
    - 右上角设置按钮进行个性化配置
 4. **设置自启**：设置中勾选"开机自启动"
 
+## 构建程序
+### STEP 1 安装依赖
+使用uv进行依赖安装
+```
+pip install uv
+uv sync
+```
+或直接使用requirements.txt安装依赖
+```
+pip install -r requirements.txt
+```
+
+### STEP 2 使用build.py进行构建
+#### 构建程序包体
+```
+python build.py --build
+```
+
+#### 构建安装程序
+``--setup``包含``--build``，即会先构建程序包体，再构建安装程序
+```
+python build.py --setup
+```
+
 ## 🤝 贡献指南
 
 我们欢迎各种形式的贡献！如果您想：

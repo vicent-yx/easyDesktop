@@ -20,7 +20,7 @@ from src.windowMgr import windowMgr
 from src import tool
 from src.ucfg import ucfg
 import time
-from .appAction.report import bugs_report
+from .callAppAction import bugs_report
 
 TEMP_FILE="itemsTemp.json"
 desktop_path = tool.get_desktop_path()
@@ -88,11 +88,9 @@ class resource_load:
         return result
     def is_cl(self,file_path):
         try:
-            cl_data = json.load(open(cfg.CL_DATA_FILE, "r"))
-            if file_path in cl_data:
-                return cl_data[file_path]
-            else:
-                return False
+            with open(cfg.CL_DATA_FILE, "r", encoding="utf-8") as f:
+                cl_data = json.load(f)
+            return cl_data.get(file_path, False)
         except Exception as e:
             print(f"读取收藏数据失败: {e}")
             return False
@@ -237,7 +235,7 @@ class resource_load:
                         ext = "dir"
                     if ext == ".lnk":
                         real_file = getIcon.get_shortcut_target(full_path)
-                        if os.path.exists(real_file):
+                        if real_file and os.path.exists(real_file):
                             if os.path.isfile(real_file):
                                 ext = os.path.splitext(real_file)[1]
                             else:
@@ -412,23 +410,21 @@ class resource_load:
                     temp_list.append(out_data[r_index])
                     r_index += 1
             temp_list = []
-        except:
-            retry_count+=1
-            if retry_count<=5:
-                return self.update_inf(dir_path,retry_count)
-            else:
-                pass
+        except Exception as e:
+            print(f"整理项目去重失败: {e}")
 
-        # 收藏排序
+        # 收藏排序（仅读取一次收藏文件，避免 2*N 次重复磁盘读取）
+        try:
+            with open(cfg.CL_DATA_FILE, "r", encoding="utf-8") as f:
+                cl_data = json.load(f)
+        except Exception:
+            cl_data = {}
         out_with_cl = []
         for t in [True,False]:
-            for i in range(len(out_data)):
-                try:
-                    out_data[i]["cl"] = self.is_cl(out_data[i]["filePath"])
-                    if out_data[i]["cl"]==t:
-                        out_with_cl.append(out_data[i])
-                except:
-                    break
+            for item in out_data:
+                item["cl"] = cl_data.get(item["filePath"], False)
+                if item["cl"] == t:
+                    out_with_cl.append(item)
         out_data = out_with_cl
         # 编号写入
         for i, item in enumerate(out_data):

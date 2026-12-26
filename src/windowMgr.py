@@ -14,9 +14,9 @@ from .ucfg import ucfg
 from .ucfg import get_windowSize,update_windowSize
 from . import screen
 import webview
-from threading import Thread, Event
+from threading import Thread, Event, Lock
 
-windll.user32.SetProcessDPIAware()
+# DPI 感知由入口 easyDesktop.py 统一在导入 GUI 模块前初始化
 
 
 SWP_NOMOVE = 0x0002
@@ -168,11 +168,11 @@ class hotkeyMgr:
                 if wparam == hk_id:
                     print(f"[hotkeyMgr] 热键触发: {mgr.hotKey}")
                     mgr.hotKey_action()
-                elif wparam == 99:
-                    print("[hotkeyMgr] 测试热键 Ctrl+Alt+F12 触发成功！热键机制正常工作。")
                 else:
                     print(f"[hotkeyMgr] WM_HOTKEY wparam={wparam:#x} (未知)")
             return u32.DefWindowProcW(hwnd, msg, wparam, lparam)
+        # 保持回调引用，避免重新注册或线程退出时被 GC 回收导致野指针崩溃
+        self._wnd_proc = _wnd_proc
 
         # 设置 *W 函数的 argtypes，确保参数类型正确
         u32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
@@ -272,13 +272,7 @@ class hotkeyMgr:
                 return
 
             print(f"[hotkeyMgr] 热键已注册: {self.hotKey} (mod={mod:#x}, vk={vk:#x})")
-
-            # ---- 注册测试热键 Ctrl+Alt+F12（验证热键机制是否正常） ---- #
             test_ok = False
-            TEST_HK_ID = 99
-            test_ok = u32.RegisterHotKey(hwnd, TEST_HK_ID, win32con.MOD_CONTROL | win32con.MOD_ALT, win32con.VK_F12)
-            if test_ok:
-                print("[hotkeyMgr] 测试热键已注册: Ctrl+Alt+F12，请按下测试")
 
         # ---- 给自己发一条测试消息，验证消息循环是否正常 ---- #
         u32.PostMessageW(hwnd, win32con.WM_USER, 0xDEAD, 0xBEEF)
@@ -316,6 +310,7 @@ class hotkeyMgr:
                 if test_ok:
                     u32.UnregisterHotKey(hwnd, 99)
             u32.DestroyWindow(hwnd)
+            u32.UnregisterClassW(cls_name, hinst)
             self._hwnd = None
             print("[hotkeyMgr] 热键已注销")
 
@@ -484,6 +479,7 @@ class windowMgr_main():
         self.moving = False
         self.start_action = False
         self.hwnd = None
+        self._state_lock = Lock()
         
     def set_window(self, window):
         self.window = window
@@ -531,30 +527,29 @@ class windowMgr_main():
         except Exception as e:
             print(f"动画执行异常: {e}")
     def out_window(self):
-        if self.moving:
-            return False
-        
-        self.moving = True
+        with self._state_lock:
+            if self.moving:
+                return False
+            self.moving = True
         try:
             screen.active_screen.markActive()
             self.window.evaluate_js("document.getElementById('screen_infShow').innerText='当前屏幕："+screen.get_info_str()+"';")
             ww,hh = get_windowSize()
             screen_width,screen_height,ox,oy = screen.get_active_screen_size(True)
             self.key_quick_start = False
-            self.window_state = True
             self.window.evaluate_js("document.getElementById('themeSettingsPanel').style.display='none';enableScroll();")
             hwnd = win32gui.FindWindow(None, cfg.DEFAULT_WINDOW_TITLE)
             if not hwnd:
                 print(f"未找到名为 '{cfg.DEFAULT_WINDOW_TITLE}' 的窗口")
                 return False
+            self.window_state = True
             
             if ucfg.data["full_screen"] == True:
-                w,h = screen.get_screen_size()
-                width = w
-                height = h
+                width = screen_width
+                height = screen_height
             else:
-                width = ww
-                height = hh
+                width = min(ww, screen_width)
+                height = min(hh, screen_height)
             
             try:
                 windll.user32.keybd_event(0x12, 0, 0, 0)
@@ -581,6 +576,8 @@ class windowMgr_main():
                 end_y = oy
             else:
                 end_x,end_y = tool.get_targetPos(width,height)
+                end_x = max(ox, min(end_x, ox + screen_width - width))
+                end_y = max(oy, min(end_y, oy + screen_height - height))
             
             offset = 1 if len(webview.screens) > 1 else 0
             need_dpi_fix = screen.is_point_on_other_screen(start_x, start_y) and len(webview.screens)>1
@@ -650,10 +647,10 @@ class windowMgr_main():
 
 
     def moveIn_window(self,animate=True):
-        if self.moving:
-            return
-        
-        self.moving = True
+        with self._state_lock:
+            if self.moving:
+                return
+            self.moving = True
         try:
             self.window_state = False
             hwnd = win32gui.FindWindow(None, cfg.DEFAULT_WINDOW_TITLE)
@@ -759,6 +756,8 @@ class windowMgr_main():
     def load_blur_effect(self,b_type='Acrylic'):
         self.update_hwnd()
         if ucfg.data['blur_bg']==False:
+            # 同上：关闭状态下切换主题也要清掉 accent，避免残留着色
+            WindowEffect.resetEffect(self.hwnd)
             return
         WindowEffect.resetEffect(self.hwnd)
         print("from lbe")
@@ -770,6 +769,9 @@ class windowMgr_main():
         # global hwnd,ucfg.data
         hwnd = windowMgr.hwnd
         if ucfg.data["blur_bg"]==False:
+            # 关闭毛玻璃时必须撤销窗口上的 accent，否则上一帧的模糊/着色会残留，
+            # 表现为开关已经关掉、背景却依旧发黑。
+            WindowEffect.resetEffect(hwnd)
             return
         if real_theme == None:
             real_theme = ucfg.data["theme"]
@@ -860,6 +862,13 @@ class windowMgr_main():
         if part == "blur_bg":
             if ucfg.data['blur_bg']==False:
                 WindowEffect.resetEffect(hwnd)
+        if part == 'blurType':
+            if ucfg.data['blur_bg']:
+                now_t = self.window.evaluate_js("ThemeManager.now_theme")
+                if now_t=="light":
+                    WindowEffect.setLightBlurEffect(hwnd,effect=ucfg.data['blur_effect'])
+                else:
+                    WindowEffect.setDarkBlurEffect(hwnd,effect=ucfg.data['blur_effect'])
         if part == "bgType":
             if data!='1':
                 if ucfg.data['blur_bg']==False:

@@ -7,8 +7,8 @@ import sys
 import json
 
 # ===== 应用程序基本信息 =====
-APP_VERSION = "2.9.2"
-APP_VERSION_CODE = 2921
+APP_VERSION = "2.10.0"
+APP_VERSION_CODE = 21000 # 2.10.0版本后已弃用VersionCode
 APP_NAME = "EasyDesktop"
 DEFAULT_WINDOW_TITLE = "EasyDesktop_Main"
 
@@ -21,8 +21,8 @@ if hasattr(sys, '_MEIPASS'):
 else:
     DESKTOP_ICO_PATH = "./desktopICO/"
     ICON_SET_PATH = "./icon_set/"
-    ICON_GETTER = ['python', 'exeIconGet.py']
-    SC_INFO_GETTER = ['python', 'sc.py']
+    ICON_GETTER = [sys.executable, 'exeIconGet.py']
+    SC_INFO_GETTER = [sys.executable, 'sc.py']
 
 def iconGetter(start_data):
     cmd = ICON_GETTER + [json.dumps(start_data)]
@@ -204,6 +204,7 @@ def get_default_config(width, height):
         "bgType":"2",
         'blur_bg':True,
         'blur_effect':30,
+        'blurType':'2',
         "dir_order":{},
         "class_order":[],
         "ico":{},

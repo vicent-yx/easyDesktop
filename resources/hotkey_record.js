@@ -22,7 +22,7 @@ const keyMap = {
     'Tab': 'tab',
     'CapsLock': 'caps lock',
     'Backspace': 'backspace',
-    'Delete': '	delete'
+    'Delete': 'delete'
 };
 
 // 封装记录快捷键的函数，返回Promise

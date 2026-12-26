@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+import sys
 import os
+import time
+from src.bootstrap import setup as _setup_runtime
+
+_setup_runtime()
+
 import win32gui
 import win32api
-import time
 import webview
-import sys
 from easygui import msgbox
 from ctypes import windll,WinDLL,wintypes
 from threading import Thread
@@ -15,22 +19,29 @@ import win32event
 import win32file
 import win32pipe
 print("正在启动中...")
+try:
+    windll.shcore.SetProcessDpiAwareness(2)  # Per-Monitor DPI Aware
+except Exception:
+    try:
+        windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
 from window_effect import set_window_rounded_corners
 from src.windowMgr import windowMgr,hotkeyReg
 from src import tool
 from src.ucfg import ucfg
 from src import screen
 from src import api
-from src.appAction import report
+from src.callAppAction import report
 from src.shutdown import ShutdownHandler, set_shutdown_registry
 from src.nonblocking import nonblocking
-sys.stdout.reconfigure(encoding='utf-8')
 
 
 print(f"Starting {cfg.APP_NAME}...")
 # keyboard_monitor = kb_tool.KeyboardMonitor()
 def activate_existing_instance():
     """激活已存在的实例"""
+    handle = None
     try:
         # 连接到命名管道
         handle = win32file.CreateFile(
@@ -43,16 +54,22 @@ def activate_existing_instance():
         
         # 发送激活命令
         win32file.WriteFile(handle, b'activate')
-        win32file.CloseHandle(handle)
         return True
     except:
         return False
+    finally:
+        if handle is not None:
+            try:
+                win32file.CloseHandle(handle)
+            except Exception:
+                pass
 
 # 在 mutex 检查后添加管道服务端
 def start_pipe_server():
     """启动管道服务端，监听激活命令"""
     def pipe_thread():
         while True:
+            pipe = None
             try:
                 # 创建命名管道
                 pipe = win32pipe.CreateNamedPipe(
@@ -77,11 +94,15 @@ def start_pipe_server():
                     else:
                         # global fullscreen_close
                         windowMgr.fullscreen_close = True
-                
-                win32file.CloseHandle(pipe)
             except Exception as e:
                 print(f"管道服务异常: {e}")
-                break
+                time.sleep(0.2)
+            finally:
+                if pipe is not None:
+                    try:
+                        win32file.CloseHandle(pipe)
+                    except Exception:
+                        pass
     
     # 在新线程中运行管道服务
     tube_thread = Thread(target=pipe_thread,daemon=True)
@@ -114,7 +135,7 @@ WTS_SESSION_UNLOCK = 0x8
 try:
     dll_path = os.environ.get("PYTHONNET_PYDLL")
     if dll_path and os.path.exists(dll_path):
-        windll(dll_path)  # 测试直接加载
+        WinDLL(dll_path)  # 测试直接加载
 except:
     msgbox("无法加载pythonnet")
 
@@ -172,7 +193,7 @@ def on_loaded():
         window.resize(screen_width, screen_height)
     hotkeyReg.hotkey_init()
     def _run_app_action():
-        from src.appAction import app_action  # 惰性：更新检查不挡冷启动
+        from src.callAppAction import app_action  # 惰性：更新检查不挡冷启动
         app_action.main()
     Thread(target=_run_app_action, daemon=True).start()
     Thread(target=stray, daemon=True).start()
@@ -184,7 +205,8 @@ def on_loaded():
 
     win_width,win_height,px,py = tool.get_windowCurrentTargetPos()
     win32gui.MoveWindow(hwnd, px, py, win_width, win_height, True)
-    sys_theme()
+    if ucfg.data.get("themeChangeType") == "1":
+        sys_theme()
     # 【启动优化】合并 view_mode 切换与 panel 隐藏为一次 evaluate_js，减少 UI 线程阻塞次数
     view_mode_js = "DisplayModeManager.list_view()" if ucfg.data["view"] == "list" else "DisplayModeManager.grid_view()"
     if ucfg.data["view"] == "list":
